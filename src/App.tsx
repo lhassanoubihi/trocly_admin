@@ -1723,6 +1723,38 @@ export default function App() {
               detail={`${pendingListings.length} en attente`}
               ok
             />
+            <HealthCard
+              cardBg={cardBg}
+              icon={Shield}
+              title={isAr ? 'التدقيق الذكي LLM' : 'LLM Content Moderation'}
+              status={health?.llmModeration?.activeProvider || 'Active'}
+              detail={`${health?.llmModeration?.totalChecked ?? 0} analysées · ${health?.llmModeration?.blockedCount ?? 0} bloquées`}
+              ok
+            />
+            <HealthCard
+              cardBg={cardBg}
+              icon={MessageSquare}
+              title={isAr ? 'دردشة خارجية فورية' : 'External Real-Time Chat'}
+              status={health?.externalChat?.provider || 'firebase-cloud-firestore'}
+              detail="Zero Primary-DB Message Storage"
+              ok={health?.externalChat?.primaryDbStorage === false}
+            />
+            <HealthCard
+              cardBg={cardBg}
+              icon={MapPin}
+              title={isAr ? 'نقطة اللقاء المثلى' : 'Optimal Safe Meeting Point'}
+              status="Geodesic + OSM Safe Zones"
+              detail="Spherical Midpoint & Equidistance"
+              ok
+            />
+            <HealthCard
+              cardBg={cardBg}
+              icon={Star}
+              title={isAr ? 'محرك الرغبات والتوصيات' : 'DB Wishlists & Recs Engine'}
+              status={`${health?.wishlistsCount ?? 0} wishlists`}
+              detail="PostgreSQL wishlists + Double Coincidence"
+              ok
+            />
           </div>
         )}
       </main>
