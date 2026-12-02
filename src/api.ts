@@ -1,8 +1,15 @@
 export const LIVE_API_URL = 'https://troclyapi-production.up.railway.app';
 export const LOCAL_API_URL = 'http://localhost:3000';
+const ENV_API_URL = ((import.meta as any).env?.VITE_API_URL || '')
+  .toString()
+  .trim()
+  .replace(/\/+$/, '');
 
 export function getApiBase(): string {
-  return localStorage.getItem('trocly_admin_api') || LIVE_API_URL;
+  if (ENV_API_URL && window.location.hostname === 'localhost') {
+    return ENV_API_URL;
+  }
+  return localStorage.getItem('trocly_admin_api') || ENV_API_URL || LIVE_API_URL;
 }
 
 export function setApiBase(url: string) {
