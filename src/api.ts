@@ -153,6 +153,7 @@ export const adminApi = {
       body: JSON.stringify({ status: 'resolved', archiveListing, adminNotes }),
     }),
   getExchanges: () => request<any[]>('/admin/exchanges'),
+  getAiAndCycles: () => request<any>('/admin/ai-cycles'),
   getPopularCategories: () =>
     request<Array<{ category: string; count: number }>>('/admin/popular-categories'),
   getTopUsers: () => request<any[]>('/admin/top-users'),

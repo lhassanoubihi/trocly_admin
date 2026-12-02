@@ -65,6 +65,7 @@ type TabKey =
   | 'users'
   | 'reports'
   | 'exchanges'
+  | 'ai_cycles'
   | 'health';
 
 const CHART_COLORS = ['#EB764E', '#181512', '#F59E0B', '#10B981', '#6366F1', '#EC4899', '#14B8A6'];
@@ -129,6 +130,7 @@ export default function App() {
   const [users, setUsers] = useState<any[]>([]);
   const [userSearch, setUserSearch] = useState('');
   const [exchanges, setExchanges] = useState<any[]>([]);
+  const [aiCycles, setAiCycles] = useState<any>(null);
   const [health, setHealth] = useState<any>(null);
 
   // Modals state
@@ -167,7 +169,7 @@ export default function App() {
     if (!getToken()) return;
     setLoading(true);
     try {
-      const [dash, cats, top, reps, lsts, pend, usrs, exs, hlth] = await Promise.all([
+      const [dash, cats, top, reps, lsts, pend, usrs, exs, hlth, aiCyc] = await Promise.all([
         adminApi.getDashboard().catch(() => null),
         adminApi.getPopularCategories().catch(() => []),
         adminApi.getTopUsers().catch(() => []),
@@ -177,6 +179,7 @@ export default function App() {
         adminApi.getUsers().catch(() => []),
         adminApi.getExchanges().catch(() => []),
         adminApi.getSystemHealth().catch(() => null),
+        adminApi.getAiAndCycles().catch(() => null),
       ]);
       setDashboard(dash);
       setCategories(cats || []);
@@ -187,6 +190,7 @@ export default function App() {
       setUsers(usrs || []);
       setExchanges(exs || []);
       setHealth(hlth);
+      setAiCycles(aiCyc);
     } catch (e: any) {
       showToast(e?.message || 'Erreur de chargement', 'err');
     } finally {
@@ -793,6 +797,12 @@ export default function App() {
       urgent: reports.filter((r) => r.status === 'pending').length > 0,
     },
     { key: 'exchanges', label: isAr ? 'المواعيد QR' : 'RDV & QR', icon: QrCode },
+    {
+      key: 'ai_cycles',
+      label: isAr ? 'الذكاء والدورات 3' : 'IA & Cycles 3',
+      icon: Sparkles,
+      badge: (aiCycles?.detectedCycles?.length || 0) + (aiCycles?.activeCycles?.length || 0),
+    },
     { key: 'health', label: isAr ? 'التشخيص' : 'Diagnostic', icon: Activity },
   ];
 
@@ -1668,6 +1678,128 @@ export default function App() {
                   )}
                 </tbody>
               </table>
+            </div>
+          </div>
+        )}
+
+        {/* ==================== TAB: AI MODERATION & 3-WAY CYCLES ==================== */}
+        {activeTab === 'ai_cycles' && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className={`rounded-3xl p-5 border ${cardBg}`}>
+                <div className="text-xs font-semibold opacity-65">
+                  {isAr ? 'محرك الرقابة الذكية' : 'Fournisseur Modération IA'}
+                </div>
+                <div className="text-lg font-extrabold mt-2 text-[#EB764E]">
+                  {aiCycles?.moderation?.activeProvider || health?.llmModeration?.activeProvider || 'Gemini Flash Lite'}
+                </div>
+                <p className="text-xs opacity-60 mt-1">
+                  {aiCycles?.moderation?.totalChecked ?? 0} {isAr ? 'تم فحصها' : 'analysées'} ·{' '}
+                  {aiCycles?.moderation?.blockedCount ?? 0} {isAr ? 'محظورة' : 'bloquées en direct'}
+                </p>
+              </div>
+              <div className={`rounded-3xl p-5 border ${cardBg}`}>
+                <div className="text-xs font-semibold opacity-65">
+                  {isAr ? 'الدورات الثلاثية المكتشفة' : 'Cycles à 3 détectés (A⇄B⇄C)'}
+                </div>
+                <div className="text-3xl font-extrabold mt-2">
+                  {aiCycles?.detectedCycles?.length ?? 0}
+                </div>
+                <p className="text-xs opacity-60 mt-1">
+                  {isAr ? 'خوارزمية الرسوم البيانية الموجهة' : 'Détection par graphe orienté'}
+                </p>
+              </div>
+              <div className={`rounded-3xl p-5 border ${cardBg}`}>
+                <div className="text-xs font-semibold opacity-65">
+                  {isAr ? 'المقايضات الثلاثية الجارية' : 'Échanges à 3 enregistrés'}
+                </div>
+                <div className="text-3xl font-extrabold mt-2">
+                  {aiCycles?.activeCycles?.length ?? 0}
+                </div>
+                <p className="text-xs opacity-60 mt-1">
+                  {isAr ? 'موافقة ثلاثية + دردشة جماعية' : 'Validation tripartite + chat groupe'}
+                </p>
+              </div>
+            </div>
+
+            {/* Live AI Blocked Attempts */}
+            <div className={`rounded-3xl p-6 border ${cardBg}`}>
+              <h3 className="font-bold text-base mb-4 flex items-center gap-2">
+                <ShieldAlert className="w-5 h-5 text-red-500" />
+                {isAr ? 'سجل الحظر التلقائي بالذكاء الاصطناعي' : 'Journal récent des blocages IA (Texte & Vision)'}
+              </h3>
+              {!aiCycles?.moderation?.recentBlocks?.length && !aiCycles?.rejectedListings?.length ? (
+                <p className="text-xs opacity-60">
+                  {isAr ? 'لا توجد محاولات محظورة مسجلة في هذه الجلسة.' : 'Aucune tentative illicite interceptée durant cette session.'}
+                </p>
+              ) : (
+                <div className="space-y-2.5">
+                  {(aiCycles?.moderation?.recentBlocks || []).map((b: any, idx: number) => (
+                    <div key={idx} className="p-3.5 rounded-2xl bg-red-500/10 border border-red-500/20 flex flex-wrap justify-between gap-2 text-xs">
+                      <div>
+                        <span className="font-bold uppercase text-red-600 mr-2">[{b.category}]</span>
+                        <span className="font-semibold">{b.excerpt}</span>
+                        <p className="opacity-75 mt-0.5">{b.reason}</p>
+                      </div>
+                      <span className="opacity-60 font-mono">{b.provider}</span>
+                    </div>
+                  ))}
+                  {(aiCycles?.rejectedListings || []).map((r: any) => (
+                    <div key={r.id} className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex flex-wrap justify-between gap-2 text-xs">
+                      <div>
+                        <span className="font-bold text-amber-700 mr-2">{r.title}</span>
+                        <span className="opacity-70">({r.category} · {r.city} · {r.userName})</span>
+                        {r.rejectionReason && <p className="opacity-80 mt-0.5">{r.rejectionReason}</p>}
+                      </div>
+                      <span className="px-2 py-0.5 rounded-full bg-amber-500/15 font-bold">Refusée</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* 3-Way Barter Cycles Table */}
+            <div className={`rounded-3xl p-6 border ${cardBg}`}>
+              <h3 className="font-bold text-base mb-4 flex items-center gap-2">
+                <Sparkles className="w-5 h-5 text-[#EB764E]" />
+                {isAr ? 'مقايضات ثلاثية (A → B → C → A)' : 'Cycles d\'échange à 3 (A → B → C → A)'}
+              </h3>
+              {!aiCycles?.detectedCycles?.length && !aiCycles?.activeCycles?.length ? (
+                <p className="text-xs opacity-60">
+                  {isAr ? 'لا توجد دورات مكتشفة حالياً.' : 'Aucun cycle triangulaire actif ou détecté.'}
+                </p>
+              ) : (
+                <div className="space-y-2.5 text-xs">
+                  {(aiCycles?.activeCycles || []).map((c: any) => (
+                    <div key={c.id} className="p-4 rounded-2xl border border-black/10 flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <div className="font-bold text-sm">
+                          {c.userA} ({c.listingA}) → {c.userC} ({c.listingC}) → {c.userB} ({c.listingB})
+                        </div>
+                        <div className="opacity-65 mt-0.5">
+                          RDV suggéré : {c.meetingPoint} · Accord {c.acceptedCount}/3
+                        </div>
+                      </div>
+                      <span className="px-3 py-1 rounded-full bg-[#EB764E]/15 text-[#EB764E] font-bold uppercase">
+                        {c.status} · {c.matchScore}%
+                      </span>
+                    </div>
+                  ))}
+                  {(aiCycles?.detectedCycles || []).slice(0, 8).map((d: any) => (
+                    <div key={d.cycleKey} className="p-4 rounded-2xl bg-black/[0.02] border border-black/5 flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <div className="font-semibold">{d.explanationFr}</div>
+                        <div className="opacity-65 mt-0.5">
+                          Point équidistant : {d.suggestedMeetingPoint?.name}
+                        </div>
+                      </div>
+                      <span className="px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-600 font-bold">
+                        {d.matchScore}% match
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         )}
