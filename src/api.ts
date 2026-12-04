@@ -154,6 +154,8 @@ export const adminApi = {
     }),
   getExchanges: () => request<any[]>('/admin/exchanges'),
   getAiAndCycles: () => request<any>('/admin/ai-cycles'),
+  getAuditLogs: (limit = 100) =>
+    request<any[]>(`/admin/audit-logs?limit=${limit}`),
   getPopularCategories: () =>
     request<Array<{ category: string; count: number }>>('/admin/popular-categories'),
   getTopUsers: () => request<any[]>('/admin/top-users'),

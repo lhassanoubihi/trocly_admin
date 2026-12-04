@@ -55,6 +55,7 @@ import {
 } from './api';
 import { exportCsv } from './utils/csv';
 import { AiCyclesTab } from './components/AiCyclesTab';
+import { AuditLogsTab } from './components/AuditLogsTab';
 import { SystemHealthTab } from './components/SystemHealthTab';
 
 type TabKey =
@@ -65,6 +66,7 @@ type TabKey =
   | 'reports'
   | 'exchanges'
   | 'ai_cycles'
+  | 'audit'
   | 'health';
 
 const CHART_COLORS = ['#EB764E', '#181512', '#F59E0B', '#10B981', '#6366F1', '#EC4899', '#14B8A6'];
@@ -140,6 +142,7 @@ export default function App() {
   const [userSearch, setUserSearch] = useState('');
   const [exchanges, setExchanges] = useState<any[]>([]);
   const [aiCycles, setAiCycles] = useState<any>(null);
+  const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [health, setHealth] = useState<any>(null);
 
   // Modals state
@@ -178,7 +181,7 @@ export default function App() {
     if (!getToken()) return;
     setLoading(true);
     try {
-      const [dash, cats, top, reps, lsts, pend, usrs, exs, hlth, aiCyc] = await Promise.all([
+      const [dash, cats, top, reps, lsts, pend, usrs, exs, hlth, aiCyc, auds] = await Promise.all([
         adminApi.getDashboard().catch(() => null),
         adminApi.getPopularCategories().catch(() => []),
         adminApi.getTopUsers().catch(() => []),
@@ -189,6 +192,7 @@ export default function App() {
         adminApi.getExchanges().catch(() => []),
         adminApi.getSystemHealth().catch(() => null),
         adminApi.getAiAndCycles().catch(() => null),
+        adminApi.getAuditLogs().catch(() => []),
       ]);
       setDashboard(dash);
       setCategories(cats || []);
@@ -200,6 +204,7 @@ export default function App() {
       setExchanges(exs || []);
       setHealth(hlth);
       setAiCycles(aiCyc);
+      setAuditLogs(auds || []);
     } catch (e: any) {
       showToast(e?.message || 'Erreur de chargement', 'err');
     } finally {
@@ -793,6 +798,12 @@ export default function App() {
       label: isAr ? 'الذكاء والدورات 3' : 'IA & Cycles 3',
       icon: Sparkles,
       badge: (aiCycles?.detectedCycles?.length || 0) + (aiCycles?.activeCycles?.length || 0),
+    },
+    {
+      key: 'audit',
+      label: isAr ? 'سجل التدقيق' : 'Audit Admin',
+      icon: Shield,
+      badge: auditLogs.length,
     },
     { key: 'health', label: isAr ? 'التشخيص' : 'Diagnostic', icon: Activity },
   ];
@@ -1725,6 +1736,15 @@ export default function App() {
           <AiCyclesTab
             aiCycles={aiCycles}
             health={health}
+            isAr={isAr}
+            cardBg={cardBg}
+          />
+        )}
+
+        {/* ==================== TAB: AUDIT LOGS ==================== */}
+        {activeTab === 'audit' && (
+          <AuditLogsTab
+            auditLogs={auditLogs}
             isAr={isAr}
             cardBg={cardBg}
           />
