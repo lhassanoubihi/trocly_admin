@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
   LayoutDashboard,
   ShieldAlert,
@@ -54,9 +54,15 @@ import {
   setToken,
 } from './api';
 import { exportCsv } from './utils/csv';
-import { AiCyclesTab } from './components/AiCyclesTab';
-import { AuditLogsTab } from './components/AuditLogsTab';
-import { SystemHealthTab } from './components/SystemHealthTab';
+const AiCyclesTab = lazy(() =>
+  import('./components/AiCyclesTab').then((m) => ({ default: m.AiCyclesTab }))
+);
+const AuditLogsTab = lazy(() =>
+  import('./components/AuditLogsTab').then((m) => ({ default: m.AuditLogsTab }))
+);
+const SystemHealthTab = lazy(() =>
+  import('./components/SystemHealthTab').then((m) => ({ default: m.SystemHealthTab }))
+);
 
 type TabKey =
   | 'overview'
