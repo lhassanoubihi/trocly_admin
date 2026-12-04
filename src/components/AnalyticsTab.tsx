@@ -13,9 +13,9 @@ import {
 } from 'recharts';
 
 interface AnalyticsTabProps {
-  listings: Array<{ city?: string; status?: string; createdAt?: string }>;
-  users: Array<{ city?: string; createdAt?: string }>;
-  cycles: Array<{ status?: string }>;
+  listings?: Array<{ city?: string | { name?: string }; status?: string; createdAt?: string }>;
+  users?: Array<{ city?: string | { name?: string }; createdAt?: string }>;
+  cycles?: Array<{ status?: string }>;
   dark: boolean;
   isAr: boolean;
 }
@@ -23,15 +23,25 @@ interface AnalyticsTabProps {
 const COLORS = ['#EB764E', '#2E7D32', '#1976D2', '#F59E0B', '#8B5CF6', '#EC4899'];
 
 export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
-  listings,
-  users,
-  cycles,
+  listings = [],
+  users = [],
+  cycles = [],
   dark,
   isAr,
 }) => {
+  const safeListings = Array.isArray(listings) ? listings : [];
+  const safeUsers = Array.isArray(users) ? users : [];
+  const safeCycles = Array.isArray(cycles) ? cycles : [];
+
   const cityCounts = Object.entries(
-    listings.reduce<Record<string, number>>((acc, item) => {
-      const city = item.city || 'Autre';
+    safeListings.reduce<Record<string, number>>((acc, item) => {
+      const rawCity = item?.city;
+      const city =
+        typeof rawCity === 'string'
+          ? rawCity
+          : rawCity && typeof rawCity === 'object' && 'name' in rawCity
+            ? String(rawCity.name || 'Autre')
+            : 'Autre';
       acc[city] = (acc[city] || 0) + 1;
       return acc;
     }, {})
@@ -41,8 +51,8 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
     .slice(0, 8);
 
   const cycleStatusCounts = Object.entries(
-    cycles.reduce<Record<string, number>>((acc, c) => {
-      const st = c.status || 'pending';
+    safeCycles.reduce<Record<string, number>>((acc, c) => {
+      const st = String(c?.status || 'pending');
       acc[st] = (acc[st] || 0) + 1;
       return acc;
     }, {})
@@ -59,19 +69,19 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
           <div className="text-xs opacity-60">
             {isAr ? 'إجمالي الإعلانات' : 'Total annonces'}
           </div>
-          <div className="text-2xl font-bold mt-1">{listings.length}</div>
+          <div className="text-2xl font-bold mt-1">{safeListings.length}</div>
         </div>
         <div className={`p-4 rounded-2xl border ${cardCls}`}>
           <div className="text-xs opacity-60">
             {isAr ? 'إجمالي الأعضاء' : 'Total membres'}
           </div>
-          <div className="text-2xl font-bold mt-1">{users.length}</div>
+          <div className="text-2xl font-bold mt-1">{safeUsers.length}</div>
         </div>
         <div className={`p-4 rounded-2xl border ${cardCls}`}>
           <div className="text-xs opacity-60">
             {isAr ? 'الدورات الثلاثية' : 'Cycles 3-voies'}
           </div>
-          <div className="text-2xl font-bold mt-1">{cycles.length}</div>
+          <div className="text-2xl font-bold mt-1">{safeCycles.length}</div>
         </div>
       </div>
 
