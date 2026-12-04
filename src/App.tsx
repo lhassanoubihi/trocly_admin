@@ -21,10 +21,6 @@ import {
   Star,
   AlertTriangle,
   Sparkles,
-  Server,
-  MessageSquare,
-  Bell,
-  Cloud,
   ClipboardCheck,
   Trash2,
   UserPlus,
@@ -57,6 +53,9 @@ import {
   setApiBase,
   setToken,
 } from './api';
+import { exportCsv } from './utils/csv';
+import { AiCyclesTab } from './components/AiCyclesTab';
+import { SystemHealthTab } from './components/SystemHealthTab';
 
 type TabKey =
   | 'overview'
@@ -100,8 +99,18 @@ const CITY_AR: Record<string, string> = Object.fromEntries(
 export default function App() {
   const [token, setTokenState] = useState<string>(getToken());
   const [apiUrl, setApiUrlState] = useState<string>(getApiBase());
-  const [dark, setDark] = useState(false);
-  const [lang, setLang] = useState<'fr' | 'ar'>('fr');
+  const [dark, setDark] = useState<boolean>(
+    () => localStorage.getItem('trocly_admin_dark') === 'true',
+  );
+  const [lang, setLang] = useState<'fr' | 'ar'>(
+    () => (localStorage.getItem('trocly_admin_lang') === 'ar' ? 'ar' : 'fr'),
+  );
+  useEffect(() => {
+    localStorage.setItem('trocly_admin_dark', String(dark));
+  }, [dark]);
+  useEffect(() => {
+    localStorage.setItem('trocly_admin_lang', lang);
+  }, [lang]);
   const [activeTab, setActiveTab] = useState<TabKey>('overview');
 
   // Login state
@@ -457,24 +466,6 @@ export default function App() {
     } catch (e: any) {
       showToast(e?.message || 'Erreur', 'err');
     }
-  };
-
-  // ==================== CSV EXPORTS ====================
-
-  const exportCsv = (filename: string, headers: string[], rows: any[][]) => {
-    const csv = [
-      headers.join(','),
-      ...rows.map((r) =>
-        r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','),
-      ),
-    ].join('\n');
-    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
   };
 
   // ==================== FILTERS ====================
@@ -1565,24 +1556,47 @@ export default function App() {
         {/* ==================== TAB: REPORTS ==================== */}
         {activeTab === 'reports' && (
           <div className="space-y-4">
-            <div className="flex gap-2">
-              {(['all', 'pending', 'resolved'] as const).map((f) => (
-                <button
-                  key={f}
-                  onClick={() => setReportFilter(f)}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border ${
-                    reportFilter === f
-                      ? 'bg-[#EB764E] text-white border-[#EB764E]'
-                      : cardBg
-                  }`}
-                >
-                  {f === 'all'
-                    ? isAr ? 'الكل' : 'Tous'
-                    : f === 'pending'
-                      ? isAr ? 'معلق' : 'En attente'
-                      : isAr ? 'معالج' : 'Résolus'}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex gap-2">
+                {(['all', 'pending', 'resolved'] as const).map((f) => (
+                  <button
+                    key={f}
+                    onClick={() => setReportFilter(f)}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border ${
+                      reportFilter === f
+                        ? 'bg-[#EB764E] text-white border-[#EB764E]'
+                        : cardBg
+                    }`}
+                  >
+                    {f === 'all'
+                      ? isAr ? 'الكل' : 'Tous'
+                      : f === 'pending'
+                        ? isAr ? 'معلق' : 'En attente'
+                        : isAr ? 'معالج' : 'Résolus'}
+                  </button>
+                ))}
+              </div>
+              <button
+                onClick={() =>
+                  exportCsv(
+                    'trocly_signalements.csv',
+                    ['ID', 'Type', 'Statut', 'Auteur', 'Annonce', 'Description', 'Date'],
+                    filteredReports.map((r) => [
+                      r.id,
+                      r.type,
+                      r.status,
+                      r.reporter?.displayName || '',
+                      r.reportedListing?.title || '',
+                      r.description || '',
+                      r.createdAt || '',
+                    ]),
+                  )
+                }
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 ${cardBg}`}
+              >
+                <Download className="w-3.5 h-3.5" />
+                CSV
+              </button>
             </div>
 
             {filteredReports.length === 0 ? (
@@ -1644,250 +1658,86 @@ export default function App() {
 
         {/* ==================== TAB: EXCHANGES / MEETINGS ==================== */}
         {activeTab === 'exchanges' && (
-          <div className={`rounded-3xl border overflow-hidden ${cardBg}`}>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-black/5 bg-black/[0.02] text-[11px] uppercase opacity-65">
-                  <tr>
-                    <th className="p-4">{isAr ? 'الأطراف' : 'Participants'}</th>
-                    <th className="p-4">{isAr ? 'المكان' : 'Lieu'}</th>
-                    <th className="p-4">{isAr ? 'التاريخ' : 'Date'}</th>
-                    <th className="p-4">{isAr ? 'الحالة' : 'Statut'}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-black/5">
-                  {exchanges.length === 0 ? (
+          <div className="space-y-4">
+            <div className="flex justify-end">
+              <button
+                onClick={() =>
+                  exportCsv(
+                    'trocly_echanges.csv',
+                    ['ID', 'Initiateur', 'Destinataire', 'Lieu', 'Date', 'Statut'],
+                    exchanges.map((m) => [
+                      m.id,
+                      m.initiator?.displayName || '',
+                      m.responder?.displayName || '',
+                      m.proposedLocation || '',
+                      m.scheduledAt || '',
+                      m.status || '',
+                    ]),
+                  )
+                }
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold border flex items-center gap-1.5 ${cardBg}`}
+              >
+                <Download className="w-3.5 h-3.5" />
+                {isAr ? 'تصدير CSV' : 'Exporter CSV'}
+              </button>
+            </div>
+            <div className={`rounded-3xl border overflow-hidden ${cardBg}`}>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-black/5 bg-black/[0.02] text-[11px] uppercase opacity-65">
                     <tr>
-                      <td colSpan={4} className="p-10 text-center opacity-60">
-                        {isAr ? 'لا توجد مواعيد حالياً' : 'Aucun rendez-vous enregistré'}
-                      </td>
+                      <th className="p-4">{isAr ? 'الأطراف' : 'Participants'}</th>
+                      <th className="p-4">{isAr ? 'المكان' : 'Lieu'}</th>
+                      <th className="p-4">{isAr ? 'التاريخ' : 'Date'}</th>
+                      <th className="p-4">{isAr ? 'الحالة' : 'Statut'}</th>
                     </tr>
-                  ) : (
-                    exchanges.map((m) => (
-                      <tr key={m.id}>
-                        <td className="p-4 font-bold">
-                          {m.initiator?.displayName || '?'} ⇄ {m.responder?.displayName || '?'}
+                  </thead>
+                  <tbody className="divide-y divide-black/5">
+                    {exchanges.length === 0 ? (
+                      <tr>
+                        <td colSpan={4} className="p-10 text-center opacity-60">
+                          {isAr ? 'لا توجد مواعيد حالياً' : 'Aucun rendez-vous enregistré'}
                         </td>
-                        <td className="p-4">{m.proposedLocation || '—'}</td>
-                        <td className="p-4">
-                          {m.scheduledAt ? new Date(m.scheduledAt).toLocaleString() : '—'}
-                        </td>
-                        <td className="p-4 font-bold uppercase text-[11px]">{m.status}</td>
                       </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
+                    ) : (
+                      exchanges.map((m) => (
+                        <tr key={m.id}>
+                          <td className="p-4 font-bold">
+                            {m.initiator?.displayName || '?'} ⇄ {m.responder?.displayName || '?'}
+                          </td>
+                          <td className="p-4">{m.proposedLocation || '—'}</td>
+                          <td className="p-4">
+                            {m.scheduledAt ? new Date(m.scheduledAt).toLocaleString() : '—'}
+                          </td>
+                          <td className="p-4 font-bold uppercase text-[11px]">{m.status}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         )}
 
         {/* ==================== TAB: AI MODERATION & 3-WAY CYCLES ==================== */}
         {activeTab === 'ai_cycles' && (
-          <div className="space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className={`rounded-3xl p-5 border ${cardBg}`}>
-                <div className="text-xs font-semibold opacity-65">
-                  {isAr ? 'محرك الرقابة الذكية' : 'Fournisseur Modération IA'}
-                </div>
-                <div className="text-lg font-extrabold mt-2 text-[#EB764E]">
-                  {aiCycles?.moderation?.activeProvider || health?.llmModeration?.activeProvider || 'Gemini Flash Lite'}
-                </div>
-                <p className="text-xs opacity-60 mt-1">
-                  {aiCycles?.moderation?.totalChecked ?? 0} {isAr ? 'تم فحصها' : 'analysées'} ·{' '}
-                  {aiCycles?.moderation?.blockedCount ?? 0} {isAr ? 'محظورة' : 'bloquées en direct'}
-                </p>
-              </div>
-              <div className={`rounded-3xl p-5 border ${cardBg}`}>
-                <div className="text-xs font-semibold opacity-65">
-                  {isAr ? 'الدورات الثلاثية المكتشفة' : 'Cycles à 3 détectés (A⇄B⇄C)'}
-                </div>
-                <div className="text-3xl font-extrabold mt-2">
-                  {aiCycles?.detectedCycles?.length ?? 0}
-                </div>
-                <p className="text-xs opacity-60 mt-1">
-                  {isAr ? 'خوارزمية الرسوم البيانية الموجهة' : 'Détection par graphe orienté'}
-                </p>
-              </div>
-              <div className={`rounded-3xl p-5 border ${cardBg}`}>
-                <div className="text-xs font-semibold opacity-65">
-                  {isAr ? 'المقايضات الثلاثية الجارية' : 'Échanges à 3 enregistrés'}
-                </div>
-                <div className="text-3xl font-extrabold mt-2">
-                  {aiCycles?.activeCycles?.length ?? 0}
-                </div>
-                <p className="text-xs opacity-60 mt-1">
-                  {isAr ? 'موافقة ثلاثية + دردشة جماعية' : 'Validation tripartite + chat groupe'}
-                </p>
-              </div>
-            </div>
-
-            {/* Live AI Blocked Attempts */}
-            <div className={`rounded-3xl p-6 border ${cardBg}`}>
-              <h3 className="font-bold text-base mb-4 flex items-center gap-2">
-                <ShieldAlert className="w-5 h-5 text-red-500" />
-                {isAr ? 'سجل الحظر التلقائي بالذكاء الاصطناعي' : 'Journal récent des blocages IA (Texte & Vision)'}
-              </h3>
-              {!aiCycles?.moderation?.recentBlocks?.length && !aiCycles?.rejectedListings?.length ? (
-                <p className="text-xs opacity-60">
-                  {isAr ? 'لا توجد محاولات محظورة مسجلة في هذه الجلسة.' : 'Aucune tentative illicite interceptée durant cette session.'}
-                </p>
-              ) : (
-                <div className="space-y-2.5">
-                  {(aiCycles?.moderation?.recentBlocks || []).map((b: any, idx: number) => (
-                    <div key={idx} className="p-3.5 rounded-2xl bg-red-500/10 border border-red-500/20 flex flex-wrap justify-between gap-2 text-xs">
-                      <div>
-                        <span className="font-bold uppercase text-red-600 mr-2">[{b.category}]</span>
-                        <span className="font-semibold">{b.excerpt}</span>
-                        <p className="opacity-75 mt-0.5">{b.reason}</p>
-                      </div>
-                      <span className="opacity-60 font-mono">{b.provider}</span>
-                    </div>
-                  ))}
-                  {(aiCycles?.rejectedListings || []).map((r: any) => (
-                    <div key={r.id} className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex flex-wrap justify-between gap-2 text-xs">
-                      <div>
-                        <span className="font-bold text-amber-700 mr-2">{r.title}</span>
-                        <span className="opacity-70">({r.category} · {r.city} · {r.userName})</span>
-                        {r.rejectionReason && <p className="opacity-80 mt-0.5">{r.rejectionReason}</p>}
-                      </div>
-                      <span className="px-2 py-0.5 rounded-full bg-amber-500/15 font-bold">Refusée</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* 3-Way Barter Cycles Table */}
-            <div className={`rounded-3xl p-6 border ${cardBg}`}>
-              <h3 className="font-bold text-base mb-4 flex items-center gap-2">
-                <Sparkles className="w-5 h-5 text-[#EB764E]" />
-                {isAr ? 'مقايضات ثلاثية (A → B → C → A)' : 'Cycles d\'échange à 3 (A → B → C → A)'}
-              </h3>
-              {!aiCycles?.detectedCycles?.length && !aiCycles?.activeCycles?.length ? (
-                <p className="text-xs opacity-60">
-                  {isAr ? 'لا توجد دورات مكتشفة حالياً.' : 'Aucun cycle triangulaire actif ou détecté.'}
-                </p>
-              ) : (
-                <div className="space-y-2.5 text-xs">
-                  {(aiCycles?.activeCycles || []).map((c: any) => (
-                    <div key={c.id} className="p-4 rounded-2xl border border-black/10 flex flex-wrap items-center justify-between gap-3">
-                      <div>
-                        <div className="font-bold text-sm">
-                          {c.userA} ({c.listingA}) → {c.userC} ({c.listingC}) → {c.userB} ({c.listingB})
-                        </div>
-                        <div className="opacity-65 mt-0.5">
-                          RDV suggéré : {c.meetingPoint} · Accord {c.acceptedCount}/3
-                        </div>
-                      </div>
-                      <span className="px-3 py-1 rounded-full bg-[#EB764E]/15 text-[#EB764E] font-bold uppercase">
-                        {c.status} · {c.matchScore}%
-                      </span>
-                    </div>
-                  ))}
-                  {(aiCycles?.detectedCycles || []).slice(0, 8).map((d: any) => (
-                    <div key={d.cycleKey} className="p-4 rounded-2xl bg-black/[0.02] border border-black/5 flex flex-wrap items-center justify-between gap-3">
-                      <div>
-                        <div className="font-semibold">{d.explanationFr}</div>
-                        <div className="opacity-65 mt-0.5">
-                          Point équidistant : {d.suggestedMeetingPoint?.name}
-                        </div>
-                      </div>
-                      <span className="px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-600 font-bold">
-                        {d.matchScore}% match
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
+          <AiCyclesTab
+            aiCycles={aiCycles}
+            health={health}
+            isAr={isAr}
+            cardBg={cardBg}
+          />
         )}
 
         {/* ==================== TAB: SYSTEM HEALTH ==================== */}
         {activeTab === 'health' && (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            <HealthCard
-              cardBg={cardBg}
-              icon={Server}
-              title={isAr ? 'قاعدة البيانات' : 'Base de données'}
-              status={health?.database || 'PostgreSQL'}
-              detail={`${health?.dbLatencyMs ?? '—'} ms · Node ${health?.nodeVersion || ''}`}
-              ok={Boolean(health)}
-            />
-            <HealthCard
-              cardBg={cardBg}
-              icon={MessageSquare}
-              title="WhatsApp Cloud API"
-              status={health?.whatsappConfigured ? 'Actif (OTP 1 fois)' : 'Mode Dev'}
-              detail="Meta Graph API v25.0"
-              ok={Boolean(health?.whatsappConfigured)}
-            />
-            <HealthCard
-              cardBg={cardBg}
-              icon={Bell}
-              title="Firebase Push (FCM)"
-              status={health?.fcmConfigured ? 'Configuré' : 'Base in-app active'}
-              detail="Notifications temps réel"
-              ok={Boolean(health?.fcmConfigured)}
-            />
-            <HealthCard
-              cardBg={cardBg}
-              icon={Cloud}
-              title="Cloudinary Médias"
-              status={health?.cloudinaryConfigured ? 'Connecté' : 'Stockage local'}
-              detail="Compression & CDN images"
-              ok={Boolean(health?.cloudinaryConfigured)}
-            />
-            <HealthCard
-              cardBg={cardBg}
-              icon={Sparkles}
-              title={isAr ? 'الترجمة التلقائية للعربية' : 'Traduction Arabe Auto'}
-              status="Active (FR ⇄ AR)"
-              detail={isAr ? 'ترجمة العناوين والأوصاف' : 'Titres, descriptions et souhaits'}
-              ok
-            />
-            <HealthCard
-              cardBg={cardBg}
-              icon={ClipboardCheck}
-              title={isAr ? 'المراجعة قبل النشر' : 'Modération pré-publication'}
-              status="Activée"
-              detail={`${pendingListings.length} en attente`}
-              ok
-            />
-            <HealthCard
-              cardBg={cardBg}
-              icon={Shield}
-              title={isAr ? 'التدقيق الذكي LLM' : 'LLM Content Moderation'}
-              status={health?.llmModeration?.activeProvider || 'Active'}
-              detail={`${health?.llmModeration?.totalChecked ?? 0} analysées · ${health?.llmModeration?.blockedCount ?? 0} bloquées`}
-              ok
-            />
-            <HealthCard
-              cardBg={cardBg}
-              icon={MessageSquare}
-              title={isAr ? 'دردشة خارجية فورية' : 'External Real-Time Chat'}
-              status={health?.externalChat?.provider || 'firebase-cloud-firestore'}
-              detail="Zero Primary-DB Message Storage"
-              ok={health?.externalChat?.primaryDbStorage === false}
-            />
-            <HealthCard
-              cardBg={cardBg}
-              icon={MapPin}
-              title={isAr ? 'نقطة اللقاء المثلى' : 'Optimal Safe Meeting Point'}
-              status="Geodesic + OSM Safe Zones"
-              detail="Spherical Midpoint & Equidistance"
-              ok
-            />
-            <HealthCard
-              cardBg={cardBg}
-              icon={Star}
-              title={isAr ? 'محرك الرغبات والتوصيات' : 'DB Wishlists & Recs Engine'}
-              status={`${health?.wishlistsCount ?? 0} wishlists`}
-              detail="PostgreSQL wishlists + Double Coincidence"
-              ok
-            />
-          </div>
+          <SystemHealthTab
+            health={health}
+            pendingListingsCount={pendingListings.length}
+            isAr={isAr}
+            cardBg={cardBg}
+          />
         )}
       </main>
 
@@ -2240,40 +2090,5 @@ function KpiCard({
       <div className="text-3xl font-extrabold tracking-tight">{value}</div>
       <p className="text-[11px] opacity-60 mt-1">{sub}</p>
     </button>
-  );
-}
-
-function HealthCard({
-  cardBg,
-  icon: Icon,
-  title,
-  status,
-  detail,
-  ok,
-}: {
-  cardBg: string;
-  icon: any;
-  title: string;
-  status: string;
-  detail: string;
-  ok: boolean;
-}) {
-  return (
-    <div className={`rounded-3xl p-5 border ${cardBg}`}>
-      <div className="flex items-center justify-between mb-3">
-        <div className="w-10 h-10 rounded-2xl bg-[#EB764E]/12 text-[#EB764E] flex items-center justify-center">
-          <Icon className="w-5 h-5" />
-        </div>
-        <span
-          className={`text-[11px] font-bold px-2.5 py-1 rounded-full ${
-            ok ? 'bg-emerald-500/15 text-emerald-600' : 'bg-amber-500/15 text-amber-600'
-          }`}
-        >
-          {status}
-        </span>
-      </div>
-      <h3 className="font-bold text-sm">{title}</h3>
-      <p className="text-xs opacity-65 mt-1">{detail}</p>
-    </div>
   );
 }
