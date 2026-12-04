@@ -63,6 +63,9 @@ const AuditLogsTab = lazy(() =>
 const SystemHealthTab = lazy(() =>
   import('./components/SystemHealthTab').then((m) => ({ default: m.SystemHealthTab }))
 );
+const AnalyticsTab = lazy(() =>
+  import('./components/AnalyticsTab').then((m) => ({ default: m.AnalyticsTab }))
+);
 
 type TabKey =
   | 'overview'
@@ -72,6 +75,7 @@ type TabKey =
   | 'reports'
   | 'exchanges'
   | 'ai_cycles'
+  | 'analytics'
   | 'audit'
   | 'health';
 
@@ -804,6 +808,11 @@ export default function App() {
       label: isAr ? 'الذكاء والدورات 3' : 'IA & Cycles 3',
       icon: Sparkles,
       badge: (aiCycles?.detectedCycles?.length || 0) + (aiCycles?.activeCycles?.length || 0),
+    },
+    {
+      key: 'analytics',
+      label: isAr ? 'التحليلات' : 'Analytics',
+      icon: TrendingUp,
     },
     {
       key: 'audit',
@@ -1748,6 +1757,18 @@ export default function App() {
         )}
 
         {/* ==================== TAB: AUDIT LOGS ==================== */}
+        {activeTab === 'analytics' && (
+          <Suspense fallback={<div className="p-8 text-center text-sm opacity-60">Loading…</div>}>
+            <AnalyticsTab
+              listings={listings}
+              users={users}
+              cycles={aiCycles}
+              dark={dark}
+              isAr={isAr}
+            />
+          </Suspense>
+        )}
+
         {activeTab === 'audit' && (
           <AuditLogsTab
             auditLogs={auditLogs}
