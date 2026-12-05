@@ -1,6 +1,8 @@
 import React from 'react';
 import {
   ResponsiveContainer,
+  AreaChart,
+  Area,
   BarChart,
   Bar,
   XAxis,
@@ -16,22 +18,83 @@ interface AnalyticsTabProps {
   listings?: Array<{ city?: string | { name?: string }; status?: string; createdAt?: string }>;
   users?: Array<{ city?: string | { name?: string }; createdAt?: string }>;
   cycles?: Array<{ status?: string }>;
+  exchanges?: Array<{
+    status?: string;
+    scannedAt?: string;
+    updatedAt?: string;
+    createdAt?: string;
+  }>;
   dark: boolean;
   isAr: boolean;
 }
 
 const COLORS = ['#EB764E', '#2E7D32', '#1976D2', '#F59E0B', '#8B5CF6', '#EC4899'];
 
+function buildLast14DaysTrend(
+  users: Array<{ createdAt?: string }>,
+  listings: Array<{ createdAt?: string }>,
+  exchanges: Array<{
+    status?: string;
+    scannedAt?: string;
+    updatedAt?: string;
+    createdAt?: string;
+  }>,
+) {
+  const days: Array<{
+    key: string;
+    label: string;
+    users: number;
+    listings: number;
+    validatedSwaps: number;
+  }> = [];
+  const now = new Date();
+  for (let i = 13; i >= 0; i--) {
+    const d = new Date(now);
+    d.setDate(now.getDate() - i);
+    const key = d.toISOString().slice(0, 10);
+    const label = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+    days.push({ key, label, users: 0, listings: 0, validatedSwaps: 0 });
+  }
+  const byKey = new Map(days.map((d) => [d.key, d]));
+  for (const u of users) {
+    const k = u?.createdAt ? String(u.createdAt).slice(0, 10) : '';
+    const slot = byKey.get(k);
+    if (slot) slot.users += 1;
+  }
+  for (const l of listings) {
+    const k = l?.createdAt ? String(l.createdAt).slice(0, 10) : '';
+    const slot = byKey.get(k);
+    if (slot) slot.listings += 1;
+  }
+  for (const exchange of exchanges) {
+    if (!['validated', 'completed'].includes(String(exchange?.status || '').toLowerCase())) {
+      continue;
+    }
+    const timestamp = exchange.scannedAt || exchange.updatedAt || exchange.createdAt;
+    const k = timestamp ? String(timestamp).slice(0, 10) : '';
+    const slot = byKey.get(k);
+    if (slot) slot.validatedSwaps += 1;
+  }
+  return days;
+}
+
 export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
   listings = [],
   users = [],
   cycles = [],
+  exchanges = [],
   dark,
   isAr,
 }) => {
   const safeListings = Array.isArray(listings) ? listings : [];
   const safeUsers = Array.isArray(users) ? users : [];
   const safeCycles = Array.isArray(cycles) ? cycles : [];
+  const safeExchanges = Array.isArray(exchanges) ? exchanges : [];
+
+  const trend14 = React.useMemo(
+    () => buildLast14DaysTrend(safeUsers, safeListings, safeExchanges),
+    [safeUsers, safeListings, safeExchanges],
+  );
 
   const cityCounts = Object.entries(
     safeListings.reduce<Record<string, number>>((acc, item) => {
@@ -85,6 +148,51 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
         </div>
       </div>
 
+      <div className={`p-5 rounded-2xl border ${cardCls}`}>
+        <h3 className="font-semibold mb-4">
+          {isAr
+            ? 'النشاط خلال آخر 14 يوماً (التسجيلات والإعلانات والمبادلات)'
+            : 'Tendance sur 14 jours (Inscriptions, annonces & échanges validés)'}
+        </h3>
+        <div className="h-64">
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart data={trend14}>
+              <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+              <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+              <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+              <Tooltip />
+              <Area
+                type="monotone"
+                dataKey="listings"
+                name={isAr ? 'إعلانات' : 'Annonces'}
+                stroke="#EB764E"
+                fill="#EB764E"
+                fillOpacity={0.22}
+                strokeWidth={2}
+              />
+              <Area
+                type="monotone"
+                dataKey="users"
+                name={isAr ? 'أعضاء' : 'Inscriptions'}
+                stroke="#2E7D32"
+                fill="#2E7D32"
+                fillOpacity={0.18}
+                strokeWidth={2}
+              />
+              <Area
+                type="monotone"
+                dataKey="validatedSwaps"
+                name={isAr ? 'مبادلات مؤكدة' : 'Échanges validés'}
+                stroke="#1976D2"
+                fill="#1976D2"
+                fillOpacity={0.14}
+                strokeWidth={2}
+              />
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className={`p-5 rounded-2xl border ${cardCls}`}>
           <h3 className="font-semibold mb-4">
@@ -92,7 +200,7 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
           </h3>
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={cityCounts}>
+              <BarChart data={cityCounts.length ? cityCounts : [{ city: '—', count: 0 }]}>
                 <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
                 <XAxis dataKey="city" tick={{ fontSize: 11 }} />
                 <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />

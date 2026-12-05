@@ -34,17 +34,6 @@ import {
   Shield,
 } from 'lucide-react';
 import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  PieChart,
-  Pie,
-  Cell,
-} from 'recharts';
-import {
   adminApi,
   getApiBase,
   getToken,
@@ -54,6 +43,7 @@ import {
   setToken,
 } from './api';
 import { exportCsv } from './utils/csv';
+import { ErrorBoundary } from './components/ErrorBoundary';
 const AiCyclesTab = lazy(() =>
   import('./components/AiCyclesTab').then((m) => ({ default: m.AiCyclesTab }))
 );
@@ -65,6 +55,15 @@ const SystemHealthTab = lazy(() =>
 );
 const AnalyticsTab = lazy(() =>
   import('./components/AnalyticsTab').then((m) => ({ default: m.AnalyticsTab }))
+);
+const OverviewTab = lazy(() =>
+  import('./components/OverviewTab').then((m) => ({ default: m.OverviewTab }))
+);
+const DataManagementTabs = lazy(() =>
+  import('./components/DataManagementTabs').then((m) => ({ default: m.DataManagementTabs }))
+);
+const ExchangesTab = lazy(() =>
+  import('./components/ExchangesTab').then((m) => ({ default: m.ExchangesTab }))
 );
 
 type TabKey =
@@ -78,8 +77,6 @@ type TabKey =
   | 'analytics'
   | 'audit'
   | 'health';
-
-const CHART_COLORS = ['#EB764E', '#181512', '#F59E0B', '#10B981', '#6366F1', '#EC4899', '#14B8A6'];
 
 const MOROCCAN_CITIES = [
   { id: 1, name: 'Meknès', ar: 'مكناس' },
@@ -782,7 +779,6 @@ export default function App() {
       </div>
     );
   }
-
   // ==================== AUTHENTICATED DASHBOARD ====================
   const navItems: Array<{ key: TabKey; label: string; icon: any; badge?: number; urgent?: boolean }> = [
     { key: 'overview', label: isAr ? 'نظرة عامة' : "Vue d'ensemble", icon: LayoutDashboard },
@@ -912,6 +908,7 @@ export default function App() {
 
       {/* Main Content */}
       <main className="flex-1 p-6 md:p-8 overflow-y-auto">
+        <ErrorBoundary isAr={isAr} onReset={() => loadAll()}>
         {/* Top Bar */}
         <header className="flex flex-wrap items-center justify-between gap-4 mb-7">
           <div>
@@ -979,813 +976,134 @@ export default function App() {
 
         {/* ==================== TAB: OVERVIEW ==================== */}
         {activeTab === 'overview' && (
-          <div className="space-y-6">
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
-              <KpiCard
+          <ErrorBoundary isAr={isAr} onReset={() => loadAll()}>
+            <Suspense fallback={<div className="p-8 text-center text-sm opacity-60">Loading…</div>}>
+              <OverviewTab
+                dashboard={dashboard}
+                pendingListings={pendingListings}
+                users={users}
+                categories={categories}
+                meetingPieData={meetingPieData}
+                topUsers={topUsers}
+                dark={dark}
+                isAr={isAr}
                 cardBg={cardBg}
-                title={isAr ? 'بانتظار الموافقة' : 'À valider'}
-                value={dashboard?.listings?.pendingReview ?? pendingListings.length}
-                sub={isAr ? 'إعلانات قبل النشر' : 'Avant publication'}
-                icon={ClipboardCheck}
-                highlight={pendingListings.length > 0}
-                onClick={() => setActiveTab('pending')}
+                onNavigate={(tab) => setActiveTab(tab as TabKey)}
               />
-              <KpiCard
-                cardBg={cardBg}
-                title={isAr ? 'الإعلانات النشطة' : 'Annonces actives'}
-                value={dashboard?.listings?.active ?? 0}
-                sub={`${dashboard?.listings?.total ?? 0} ${isAr ? 'إجمالي' : 'au total'} · ${dashboard?.listings?.exchanged ?? 0} ${isAr ? 'مُتبادَلة' : 'échangées'}`}
-                icon={Package}
-                onClick={() => setActiveTab('listings')}
-              />
-              <KpiCard
-                cardBg={cardBg}
-                title={isAr ? 'الأعضاء المسجلون' : 'Membres inscrits'}
-                value={dashboard?.users?.total ?? users.length}
-                sub={`${dashboard?.users?.verifiedWhatsapp ?? 0} ${isAr ? 'واتساب موثق' : 'WhatsApp vérifiés'}`}
-                icon={Users}
-                onClick={() => setActiveTab('users')}
-              />
-              <KpiCard
-                cardBg={cardBg}
-                title={isAr ? 'مبادلات QR مؤكدة' : 'Échanges QR validés'}
-                value={dashboard?.meetings?.validated ?? 0}
-                sub={`${dashboard?.offers?.total ?? 0} ${isAr ? 'عرض تبادل' : 'offres de troc'}`}
-                icon={TrendingUp}
-                onClick={() => setActiveTab('exchanges')}
-              />
-              <KpiCard
-                cardBg={cardBg}
-                title={isAr ? 'بلاغات معلقة' : 'Signalements'}
-                value={dashboard?.reports?.pending ?? 0}
-                sub={`${dashboard?.reports?.resolved ?? 0} ${isAr ? 'تمت معالجتها' : 'résolus'}`}
-                icon={ShieldAlert}
-                onClick={() => setActiveTab('reports')}
-              />
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-              <div className={`lg:col-span-2 rounded-3xl p-6 border ${cardBg}`}>
-                <div className="flex items-center justify-between mb-4">
-                  <h2 className="font-bold text-sm">
-                    {isAr ? 'توزيع الإعلانات حسب الفئة' : 'Répartition des annonces par catégorie'}
-                  </h2>
-                  <span className="text-xs opacity-60">
-                    {categories.length} {isAr ? 'فئات' : 'catégories'}
-                  </span>
-                </div>
-                <div className="h-64">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart
-                      data={categories.map((c) => ({
-                        ...c,
-                        label: isAr ? CAT_AR[c.category] || c.category : c.category,
-                      }))}
-                    >
-                      <XAxis dataKey="label" tick={{ fontSize: 11 }} />
-                      <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-                      <Tooltip />
-                      <Bar dataKey="count" fill="#EB764E" radius={[10, 10, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              </div>
-
-              <div className={`rounded-3xl p-6 border ${cardBg}`}>
-                <h2 className="font-bold text-sm mb-4">
-                  {isAr ? 'حالة مواعيد التبادل QR' : 'Statut des rendez-vous QR'}
-                </h2>
-                {meetingPieData.length === 0 ? (
-                  <div className="h-64 flex items-center justify-center text-xs opacity-60">
-                    {isAr ? 'لا توجد مواعيد مسجلة حالياً' : 'Aucun rendez-vous enregistré'}
-                  </div>
-                ) : (
-                  <div className="h-64">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <PieChart>
-                        <Pie
-                          data={meetingPieData}
-                          dataKey="value"
-                          nameKey="name"
-                          cx="50%"
-                          cy="50%"
-                          outerRadius={80}
-                          label
-                        >
-                          {meetingPieData.map((_, idx) => (
-                            <Cell key={idx} fill={CHART_COLORS[idx % CHART_COLORS.length]} />
-                          ))}
-                        </Pie>
-                        <Tooltip />
-                      </PieChart>
-                    </ResponsiveContainer>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className={`rounded-3xl p-6 border ${cardBg}`}>
-              <h2 className="font-bold text-sm mb-4">
-                {isAr ? 'أكثر الأعضاء نشاطاً' : 'Top Membres les plus actifs'}
-              </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                {topUsers.slice(0, 8).map((u) => (
-                  <div
-                    key={u.id}
-                    className={`p-4 rounded-2xl border flex items-center gap-3 ${
-                      dark ? 'border-white/10 bg-white/5' : 'border-black/5 bg-[#FAF5F0]/70'
-                    }`}
-                  >
-                    <div className="w-10 h-10 rounded-full bg-[#EB764E] text-white font-bold flex items-center justify-center shrink-0">
-                      {(u.displayName || 'M')[0].toUpperCase()}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold truncate">{u.displayName}</p>
-                      <p className="text-[11px] opacity-65 flex items-center gap-1">
-                        <MapPin className="w-3 h-3" />
-                        {isAr ? CITY_AR[u.city] || u.city : u.city} · {u.listingsCount}{' '}
-                        {isAr ? 'إعلان' : 'annonces'}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
+            </Suspense>
+          </ErrorBoundary>
         )}
 
-        {/* ==================== TAB: PRE-PUBLICATION REVIEW ==================== */}
-        {activeTab === 'pending' && (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-sm opacity-75">
-                {isAr
-                  ? 'كل إعلان جديد يُنشر من التطبيق يظهر هنا أولاً لفحصه قبل ظهوره للجميع.'
-                  : 'Chaque nouvelle annonce créée depuis l\'application arrive ici pour validation avant publication publique.'}
-              </p>
-              <span className="text-xs font-bold px-3 py-1.5 rounded-full bg-amber-500/15 text-amber-600">
-                {pendingListings.length} {isAr ? 'قيد الانتظار' : 'en attente'}
-              </span>
-            </div>
-
-            {pendingListings.length === 0 ? (
-              <div className={`rounded-3xl p-14 border text-center ${cardBg}`}>
-                <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto mb-3" />
-                <h3 className="font-bold text-base">
-                  {isAr ? 'كل الإعلانات تمت مراجعتها!' : 'Aucune annonce en attente !'}
-                </h3>
-                <p className="text-xs opacity-65 mt-1">
-                  {isAr
-                    ? 'ستظهر الإعلانات الجديدة هنا تلقائياً فور نشرها من طرف الأعضاء.'
-                    : 'Les prochaines publications des membres apparaîtront ici automatiquement.'}
-                </p>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                {pendingListings.map((item) => (
-                  <div key={item.id} className={`rounded-3xl p-5 border flex flex-col justify-between gap-4 ${cardBg}`}>
-                    <div className="flex gap-4">
-                      <div className="w-28 h-28 rounded-2xl overflow-hidden bg-black/5 shrink-0">
-                        {item.photos?.[0] ? (
-                          <img
-                            src={resolvePhotoUrl(item.photos[0])}
-                            alt={item.title}
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center opacity-40">
-                            <Package className="w-8 h-8" />
-                          </div>
-                        )}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <h3 className="font-extrabold text-base leading-snug">
-                              {isAr && item.titleAr ? item.titleAr : item.title}
-                            </h3>
-                            {item.titleAr && item.titleAr !== item.title && (
-                              <p className="text-xs opacity-60 mt-0.5">
-                                {isAr ? item.title : item.titleAr}
-                              </p>
-                            )}
-                          </div>
-                          {statusBadge(item.status)}
-                        </div>
-                        <p className="text-xs opacity-75 mt-2 line-clamp-2">
-                          {isAr && item.descriptionAr
-                            ? item.descriptionAr
-                            : item.description || (isAr ? 'بدون وصف' : 'Aucune description')}
-                        </p>
-                        <div className="flex flex-wrap gap-1.5 mt-2.5 text-[11px] font-semibold">
-                          <span className="px-2 py-0.5 rounded-lg bg-[#EB764E]/15 text-[#EB764E]">
-                            {isAr ? CAT_AR[item.category] || item.category : item.category}
-                          </span>
-                          <span className="px-2 py-0.5 rounded-lg bg-black/5">
-                            {isAr ? CITY_AR[item.city] || item.city : item.city}
-                          </span>
-                          <span className="px-2 py-0.5 rounded-lg bg-black/5">
-                            {item.ownerName} ({item.ownerPhone})
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-black/5">
-                      <button
-                        onClick={() => handleApproveListing(item.id)}
-                        className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5"
-                      >
-                        <Check className="w-4 h-4" />
-                        {isAr ? 'موافقة ونشر' : 'Approuver & Publier'}
-                      </button>
-                      <button
-                        onClick={() => {
-                          setRejectModalListing(item);
-                          setRejectReason('');
-                        }}
-                        className="py-2.5 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 text-xs font-bold flex items-center gap-1.5"
-                      >
-                        <X className="w-4 h-4" />
-                        {isAr ? 'رفض' : 'Refuser'}
-                      </button>
-                      <button
-                        onClick={() => setInspectListing(item)}
-                        className="p-2.5 rounded-xl bg-black/5 hover:bg-black/10"
-                        title={isAr ? 'فحص كامل' : 'Examiner en détail'}
-                      >
-                        <Eye className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={() => handleDeleteListing(item)}
-                        className="p-2.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-500"
-                        title={isAr ? 'حذف نهائي' : 'Supprimer définitivement'}
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* ==================== TAB: ALL LISTINGS ==================== */}
-        {activeTab === 'listings' && (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2 flex-1">
-                <div className={`flex items-center gap-2 px-3.5 py-2 rounded-2xl border min-w-[240px] ${cardBg}`}>
-                  <Search className="w-4 h-4 opacity-50" />
-                  <input
-                    value={listingSearch}
-                    onChange={(e) => setListingSearch(e.target.value)}
-                    placeholder={isAr ? 'بحث في الإعلانات...' : 'Rechercher une annonce...'}
-                    className="bg-transparent text-xs outline-none w-full"
-                  />
-                </div>
-                {['all', 'pending_review', 'active', 'rejected', 'exchanged', 'archived'].map((st) => (
-                  <button
-                    key={st}
-                    onClick={() => setListingStatusFilter(st)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
-                      listingStatusFilter === st
-                        ? 'bg-[#EB764E] text-white border-[#EB764E]'
-                        : `${cardBg} opacity-75`
-                    }`}
-                  >
-                    {st === 'all'
-                      ? isAr ? 'الكل' : 'Toutes'
-                      : st === 'pending_review'
-                        ? isAr ? 'قيد المراجعة' : 'En attente'
-                        : st === 'active'
-                          ? isAr ? 'منشورة' : 'Actives'
-                          : st === 'rejected'
-                            ? isAr ? 'مرفوضة' : 'Refusées'
-                            : st === 'exchanged'
-                              ? isAr ? 'مُتبادَلة' : 'Échangées'
-                              : isAr ? 'مؤرشفة' : 'Archivées'}
-                  </button>
-                ))}
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={handleTranslateAll}
-                  disabled={translatingAll}
-                  className="px-3.5 py-2 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-60"
-                >
-                  <Languages className="w-3.5 h-3.5" />
-                  {translatingAll
-                    ? isAr ? 'جارٍ الترجمة...' : 'Traduction...'
-                    : isAr ? 'ترجمة كل الإعلانات للعربية' : 'Traduire tout en Arabe'}
-                </button>
-                <button
-                  onClick={() =>
-                    exportCsv(
-                      'trocly_annonces.csv',
-                      ['ID', 'Titre FR', 'Titre AR', 'Catégorie', 'Ville', 'Statut', 'Membre'],
-                      filteredListings.map((l) => [
-                        l.id,
-                        l.title,
-                        l.titleAr || '',
-                        l.category,
-                        l.city,
-                        l.status,
-                        l.ownerName,
-                      ]),
-                    )
-                  }
-                  className={`px-3.5 py-2 rounded-2xl border text-xs font-bold flex items-center gap-1.5 ${cardBg}`}
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  CSV
-                </button>
-              </div>
-            </div>
-
-            <div className={`rounded-3xl border overflow-hidden ${cardBg}`}>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-black/5 bg-black/[0.02] text-[11px] uppercase opacity-65">
-                    <tr>
-                      <th className="p-4">{isAr ? 'الإعلان' : 'Annonce'}</th>
-                      <th className="p-4">{isAr ? 'الفئة / المدينة' : 'Catégorie / Ville'}</th>
-                      <th className="p-4">{isAr ? 'المالك' : 'Propriétaire'}</th>
-                      <th className="p-4">{isAr ? 'الحالة' : 'Statut'}</th>
-                      <th className="p-4 text-right">{isAr ? 'إجراءات' : 'Actions'}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-black/5">
-                    {filteredListings.map((l) => (
-                      <tr key={l.id} className="hover:bg-black/[0.02]">
-                        <td className="p-4">
-                          <div className="flex items-center gap-3">
-                            <div className="w-11 h-11 rounded-xl overflow-hidden bg-black/5 shrink-0">
-                              {l.photos?.[0] ? (
-                                <img
-                                  src={resolvePhotoUrl(l.photos[0])}
-                                  alt={l.title}
-                                  className="w-full h-full object-cover"
-                                />
-                              ) : (
-                                <div className="w-full h-full flex items-center justify-center opacity-40">
-                                  <Package className="w-4 h-4" />
-                                </div>
-                              )}
-                            </div>
-                            <div className="min-w-0 max-w-[260px]">
-                              <p className="font-bold truncate">
-                                {isAr && l.titleAr ? l.titleAr : l.title}
-                              </p>
-                              {l.titleAr && l.titleAr !== l.title && (
-                                <p className="text-[11px] opacity-55 truncate">
-                                  {isAr ? l.title : l.titleAr}
-                                </p>
-                              )}
-                            </div>
-                          </div>
-                        </td>
-                        <td className="p-4">
-                          <span className="font-semibold">
-                            {isAr ? CAT_AR[l.category] || l.category : l.category}
-                          </span>
-                          <p className="text-[11px] opacity-60">
-                            {isAr ? CITY_AR[l.city] || l.city : l.city}
-                          </p>
-                        </td>
-                        <td className="p-4">
-                          <p className="font-semibold">{l.ownerName}</p>
-                          <p className="text-[11px] opacity-60">{l.ownerPhone}</p>
-                        </td>
-                        <td className="p-4">{statusBadge(l.status)}</td>
-                        <td className="p-4">
-                          <div className="flex items-center justify-end gap-1.5">
-                            <button
-                              onClick={() => setInspectListing(l)}
-                              className="p-2 rounded-xl bg-black/5 hover:bg-black/10"
-                              title={isAr ? 'فحص' : 'Inspecter'}
-                            >
-                              <Eye className="w-3.5 h-3.5" />
-                            </button>
-                            {l.status !== 'active' && (
-                              <button
-                                onClick={() => handleApproveListing(l.id)}
-                                className="p-2 rounded-xl bg-emerald-500/15 text-emerald-600 hover:bg-emerald-500/25"
-                                title={isAr ? 'نشر' : 'Approuver / Publier'}
-                              >
-                                <Check className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                            {l.status === 'active' && (
-                              <button
-                                onClick={() => handleListingStatus(l.id, 'archived')}
-                                className="p-2 rounded-xl bg-amber-500/15 text-amber-600 hover:bg-amber-500/25"
-                                title={isAr ? 'أرشفة' : 'Archiver'}
-                              >
-                                <Archive className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                            <button
-                              onClick={() => handleDeleteListing(l)}
-                              className="p-2 rounded-xl bg-red-500/10 text-red-500 hover:bg-red-500/20"
-                              title={isAr ? 'حذف' : 'Supprimer'}
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* ==================== TAB: USERS CRUD ==================== */}
-        {activeTab === 'users' && (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className={`flex items-center gap-2 px-3.5 py-2 rounded-2xl border min-w-[260px] ${cardBg}`}>
-                <Search className="w-4 h-4 opacity-50" />
-                <input
-                  value={userSearch}
-                  onChange={(e) => setUserSearch(e.target.value)}
-                  placeholder={
-                    isAr ? 'بحث بالاسم، البريد أو الهاتف...' : 'Rechercher par nom, e-mail, téléphone...'
-                  }
-                  className="bg-transparent text-xs outline-none w-full"
-                />
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() =>
-                    exportCsv(
-                      'trocly_membres.csv',
-                      ['Nom', 'Email', 'WhatsApp', 'Ville', 'Rôle', 'Statut', 'Annonces', 'Échanges'],
-                      filteredUsers.map((u) => [
-                        u.displayName,
-                        u.email || '',
-                        u.whatsappNumber,
-                        u.city,
-                        u.role,
-                        u.isActive ? 'Actif' : 'Suspendu',
-                        u.listingsCount,
-                        u.exchangesCount,
-                      ]),
-                    )
-                  }
-                  className={`px-3.5 py-2 rounded-2xl border text-xs font-bold flex items-center gap-1.5 ${cardBg}`}
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  CSV
-                </button>
-                <button
-                  onClick={openCreateUserModal}
-                  className="px-4 py-2 rounded-2xl bg-[#EB764E] hover:bg-[#d9653e] text-white text-xs font-bold flex items-center gap-1.5 shadow-md shadow-[#EB764E]/20"
-                >
-                  <UserPlus className="w-4 h-4" />
-                  {isAr ? 'إضافة مستخدم' : 'Ajouter un utilisateur'}
-                </button>
-              </div>
-            </div>
-
-            <div className={`rounded-3xl border overflow-hidden ${cardBg}`}>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-black/5 bg-black/[0.02] text-[11px] uppercase opacity-65">
-                    <tr>
-                      <th className="p-4">{isAr ? 'المستخدم' : 'Membre'}</th>
-                      <th className="p-4">{isAr ? 'البريد والواتساب' : 'E-mail & WhatsApp'}</th>
-                      <th className="p-4">{isAr ? 'المدينة' : 'Ville'}</th>
-                      <th className="p-4">{isAr ? 'الدور والحالة' : 'Rôle & Statut'}</th>
-                      <th className="p-4">{isAr ? 'النشاط' : 'Activité'}</th>
-                      <th className="p-4 text-right">{isAr ? 'إجراءات' : 'Actions'}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-black/5">
-                    {filteredUsers.map((u) => (
-                      <tr key={u.id} className="hover:bg-black/[0.02]">
-                        <td className="p-4">
-                          <div className="flex items-center gap-3">
-                            <div
-                              className={`w-9 h-9 rounded-full font-bold text-white flex items-center justify-center ${
-                                u.role === 'admin' ? 'bg-indigo-600' : 'bg-[#EB764E]'
-                              }`}
-                            >
-                              {(u.displayName || 'U')[0].toUpperCase()}
-                            </div>
-                            <div>
-                              <p className="font-bold">{u.displayName}</p>
-                              {u.averageRating && (
-                                <p className="text-[11px] text-amber-500 flex items-center gap-0.5">
-                                  <Star className="w-3 h-3 fill-amber-500" />
-                                  {u.averageRating} ({u.reviewsCount})
-                                </p>
-                              )}
-                            </div>
-                          </div>
-                        </td>
-                        <td className="p-4">
-                          <p className="font-medium">{u.email || <span className="opacity-45">—</span>}</p>
-                          <p className="text-[11px] opacity-65 flex items-center gap-1">
-                            {u.whatsappNumber}
-                            {u.whatsappVerified ? (
-                              <span className="text-emerald-600 font-bold">✓</span>
-                            ) : (
-                              <span className="text-amber-500 font-bold">
-                                ({isAr ? 'غير موثق' : 'non vérifié'})
-                              </span>
-                            )}
-                          </p>
-                        </td>
-                        <td className="p-4">{isAr ? CITY_AR[u.city] || u.city : u.city}</td>
-                        <td className="p-4">
-                          <div className="flex flex-wrap gap-1.5">
-                            {u.role === 'admin' ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-600 font-bold text-[11px]">
-                                <Shield className="w-3 h-3" />
-                                Admin
-                              </span>
-                            ) : (
-                              <span className="px-2 py-0.5 rounded-full bg-black/5 font-semibold text-[11px]">
-                                {isAr ? 'عضو' : 'Membre'}
-                              </span>
-                            )}
-                            {u.isActive !== false ? (
-                              <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 font-bold text-[11px]">
-                                {isAr ? 'نشط' : 'Actif'}
-                              </span>
-                            ) : (
-                              <span className="px-2 py-0.5 rounded-full bg-red-500/15 text-red-500 font-bold text-[11px]">
-                                {isAr ? 'معلق' : 'Suspendu'}
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                        <td className="p-4">
-                          <p className="font-semibold">
-                            {u.listingsCount} {isAr ? 'إعلانات' : 'annonces'}
-                          </p>
-                          <p className="text-[11px] opacity-60">
-                            {u.exchangesCount} {isAr ? 'مبادلات' : 'échanges'}
-                          </p>
-                        </td>
-                        <td className="p-4">
-                          <div className="flex items-center justify-end gap-1.5">
-                            <button
-                              onClick={() => openEditUserModal(u)}
-                              className="p-2 rounded-xl bg-black/5 hover:bg-black/10"
-                              title={isAr ? 'تعديل' : 'Modifier'}
-                            >
-                              <Edit3 className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              onClick={() => handleToggleSuspendUser(u)}
-                              className={`p-2 rounded-xl ${
-                                u.isActive !== false
-                                  ? 'bg-amber-500/15 text-amber-600 hover:bg-amber-500/25'
-                                  : 'bg-emerald-500/15 text-emerald-600 hover:bg-emerald-500/25'
-                              }`}
-                              title={
-                                u.isActive !== false
-                                  ? isAr ? 'تعليق الحساب' : 'Suspendre'
-                                  : isAr ? 'إعادة تفعيل' : 'Réactiver'
-                              }
-                            >
-                              {u.isActive !== false ? (
-                                <Ban className="w-3.5 h-3.5" />
-                              ) : (
-                                <RotateCcw className="w-3.5 h-3.5" />
-                              )}
-                            </button>
-                            <button
-                              onClick={() => handleDeleteUser(u)}
-                              className="p-2 rounded-xl bg-red-500/10 text-red-500 hover:bg-red-500/20"
-                              title={isAr ? 'حذف المستخدم' : 'Supprimer'}
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* ==================== TAB: REPORTS ==================== */}
-        {activeTab === 'reports' && (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex gap-2">
-                {(['all', 'pending', 'resolved'] as const).map((f) => (
-                  <button
-                    key={f}
-                    onClick={() => setReportFilter(f)}
-                    className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border ${
-                      reportFilter === f
-                        ? 'bg-[#EB764E] text-white border-[#EB764E]'
-                        : cardBg
-                    }`}
-                  >
-                    {f === 'all'
-                      ? isAr ? 'الكل' : 'Tous'
-                      : f === 'pending'
-                        ? isAr ? 'معلق' : 'En attente'
-                        : isAr ? 'معالج' : 'Résolus'}
-                  </button>
-                ))}
-              </div>
-              <button
-                onClick={() =>
-                  exportCsv(
-                    'trocly_signalements.csv',
-                    ['ID', 'Type', 'Statut', 'Auteur', 'Annonce', 'Description', 'Date'],
-                    filteredReports.map((r) => [
-                      r.id,
-                      r.type,
-                      r.status,
-                      r.reporter?.displayName || '',
-                      r.reportedListing?.title || '',
-                      r.description || '',
-                      r.createdAt || '',
-                    ]),
-                  )
-                }
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 ${cardBg}`}
-              >
-                <Download className="w-3.5 h-3.5" />
-                CSV
-              </button>
-            </div>
-
-            {filteredReports.length === 0 ? (
-              <div className={`rounded-3xl p-12 border text-center text-sm opacity-65 ${cardBg}`}>
-                {isAr ? 'لا توجد بلاغات في هذه الفئة.' : 'Aucun signalement dans cette catégorie.'}
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {filteredReports.map((r) => (
-                  <div
-                    key={r.id}
-                    className={`rounded-3xl p-5 border flex flex-wrap items-center justify-between gap-4 ${cardBg}`}
-                  >
-                    <div className="space-y-1 max-w-2xl">
-                      <div className="flex items-center gap-2">
-                        <span className="px-2.5 py-0.5 rounded-full bg-red-500/15 text-red-500 text-xs font-bold">
-                          {r.type}
-                        </span>
-                        <span className="text-xs opacity-60">
-                          {r.reporter?.displayName || 'Membre'} ·{' '}
-                          {new Date(r.createdAt).toLocaleString()}
-                        </span>
-                      </div>
-                      {r.reportedListing && (
-                        <p className="text-sm font-bold">
-                          {isAr ? 'الإعلان:' : 'Annonce :'} {r.reportedListing.title}
-                        </p>
-                      )}
-                      {r.description && <p className="text-xs opacity-75">{r.description}</p>}
-                    </div>
-                    {r.status !== 'resolved' ? (
-                      <div className="flex items-center gap-2">
-                        <button
-                          onClick={() => handleResolveReport(r.id, false)}
-                          className="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold"
-                        >
-                          {isAr ? 'إغلاق البلاغ' : 'Classer résolu'}
-                        </button>
-                        {r.reportedListing && (
-                          <button
-                            onClick={() => handleResolveReport(r.id, true)}
-                            className="px-3.5 py-2 rounded-xl bg-red-600 text-white text-xs font-bold"
-                          >
-                            {isAr ? 'حل + أرشفة الإعلان' : 'Résoudre + Archiver'}
-                          </button>
-                        )}
-                      </div>
-                    ) : (
-                      <span className="px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-600 text-xs font-bold">
-                        {isAr ? 'تمت المعالجة' : 'Résolu'}
-                      </span>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+        {['pending', 'listings', 'users', 'reports'].includes(activeTab) && (
+          <ErrorBoundary isAr={isAr} onReset={() => loadAll()}>
+            <Suspense fallback={<div className="p-8 text-center text-sm opacity-60">Loading?</div>}>
+              <DataManagementTabs
+                activeTab={activeTab as 'pending' | 'listings' | 'users' | 'reports'}
+                isAr={isAr}
+                cardBg={cardBg}
+                pendingListings={pendingListings}
+                categoryArabic={CAT_AR}
+                cityArabic={CITY_AR}
+                resolvePhotoUrl={resolvePhotoUrl}
+                statusBadge={statusBadge}
+                handleApproveListing={handleApproveListing}
+                setRejectModalListing={setRejectModalListing}
+                setRejectReason={setRejectReason}
+                setInspectListing={setInspectListing}
+                handleDeleteListing={handleDeleteListing}
+                listingSearch={listingSearch}
+                setListingSearch={setListingSearch}
+                listingStatusFilter={listingStatusFilter}
+                setListingStatusFilter={setListingStatusFilter}
+                handleTranslateAll={handleTranslateAll}
+                translatingAll={translatingAll}
+                filteredListings={filteredListings}
+                handleListingStatus={handleListingStatus}
+                userSearch={userSearch}
+                setUserSearch={setUserSearch}
+                filteredUsers={filteredUsers}
+                openCreateUserModal={openCreateUserModal}
+                openEditUserModal={openEditUserModal}
+                handleToggleSuspendUser={handleToggleSuspendUser}
+                handleDeleteUser={handleDeleteUser}
+                reportFilter={reportFilter}
+                setReportFilter={setReportFilter}
+                filteredReports={filteredReports}
+                handleResolveReport={handleResolveReport}
+              />
+            </Suspense>
+          </ErrorBoundary>
         )}
 
         {/* ==================== TAB: EXCHANGES / MEETINGS ==================== */}
         {activeTab === 'exchanges' && (
-          <div className="space-y-4">
-            <div className="flex justify-end">
-              <button
-                onClick={() =>
-                  exportCsv(
-                    'trocly_echanges.csv',
-                    ['ID', 'Initiateur', 'Destinataire', 'Lieu', 'Date', 'Statut'],
-                    exchanges.map((m) => [
-                      m.id,
-                      m.initiator?.displayName || '',
-                      m.responder?.displayName || '',
-                      m.proposedLocation || '',
-                      m.scheduledAt || '',
-                      m.status || '',
-                    ]),
-                  )
-                }
-                className={`px-3.5 py-2 rounded-xl text-xs font-bold border flex items-center gap-1.5 ${cardBg}`}
-              >
-                <Download className="w-3.5 h-3.5" />
-                {isAr ? 'تصدير CSV' : 'Exporter CSV'}
-              </button>
-            </div>
-            <div className={`rounded-3xl border overflow-hidden ${cardBg}`}>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-black/5 bg-black/[0.02] text-[11px] uppercase opacity-65">
-                    <tr>
-                      <th className="p-4">{isAr ? 'الأطراف' : 'Participants'}</th>
-                      <th className="p-4">{isAr ? 'المكان' : 'Lieu'}</th>
-                      <th className="p-4">{isAr ? 'التاريخ' : 'Date'}</th>
-                      <th className="p-4">{isAr ? 'الحالة' : 'Statut'}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-black/5">
-                    {exchanges.length === 0 ? (
-                      <tr>
-                        <td colSpan={4} className="p-10 text-center opacity-60">
-                          {isAr ? 'لا توجد مواعيد حالياً' : 'Aucun rendez-vous enregistré'}
-                        </td>
-                      </tr>
-                    ) : (
-                      exchanges.map((m) => (
-                        <tr key={m.id}>
-                          <td className="p-4 font-bold">
-                            {m.initiator?.displayName || '?'} ⇄ {m.responder?.displayName || '?'}
-                          </td>
-                          <td className="p-4">{m.proposedLocation || '—'}</td>
-                          <td className="p-4">
-                            {m.scheduledAt ? new Date(m.scheduledAt).toLocaleString() : '—'}
-                          </td>
-                          <td className="p-4 font-bold uppercase text-[11px]">{m.status}</td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
+          <ErrorBoundary isAr={isAr} onReset={() => loadAll()}>
+            <Suspense fallback={<div className="p-8 text-center text-sm opacity-60">Loading…</div>}>
+              <ExchangesTab exchanges={exchanges} cardBg={cardBg} isAr={isAr} />
+            </Suspense>
+          </ErrorBoundary>
         )}
 
         {/* ==================== TAB: AI MODERATION & 3-WAY CYCLES ==================== */}
         {activeTab === 'ai_cycles' && (
-          <AiCyclesTab
-            aiCycles={aiCycles}
-            health={health}
-            isAr={isAr}
-            cardBg={cardBg}
-          />
+          <ErrorBoundary isAr={isAr} onReset={() => loadAll()}>
+            <Suspense fallback={<div className="p-8 text-center text-sm opacity-60">Loading…</div>}>
+              <AiCyclesTab
+                aiCycles={aiCycles}
+                health={health}
+                isAr={isAr}
+                cardBg={cardBg}
+              />
+            </Suspense>
+          </ErrorBoundary>
+        )}
+
+        {/* ==================== TAB: ANALYTICS ==================== */}
+        {activeTab === 'analytics' && (
+          <ErrorBoundary isAr={isAr} onReset={() => loadAll()}>
+            <Suspense fallback={<div className="p-8 text-center text-sm opacity-60">Loading…</div>}>
+              <AnalyticsTab
+                listings={listings}
+                users={users}
+                cycles={[
+                  ...(Array.isArray(aiCycles?.activeCycles) ? aiCycles.activeCycles : []),
+                  ...(Array.isArray(aiCycles?.detectedCycles) ? aiCycles.detectedCycles : []),
+                ]}
+                exchanges={exchanges}
+                dark={dark}
+                isAr={isAr}
+              />
+            </Suspense>
+          </ErrorBoundary>
         )}
 
         {/* ==================== TAB: AUDIT LOGS ==================== */}
-        {activeTab === 'analytics' && (
-          <Suspense fallback={<div className="p-8 text-center text-sm opacity-60">Loading…</div>}>
-            <AnalyticsTab
-              listings={listings}
-              users={users}
-              cycles={aiCycles}
-              dark={dark}
-              isAr={isAr}
-            />
-          </Suspense>
-        )}
-
         {activeTab === 'audit' && (
-          <AuditLogsTab
-            auditLogs={auditLogs}
-            isAr={isAr}
-            cardBg={cardBg}
-          />
+          <ErrorBoundary isAr={isAr} onReset={() => loadAll()}>
+            <Suspense fallback={<div className="p-8 text-center text-sm opacity-60">Loading…</div>}>
+              <AuditLogsTab
+                auditLogs={auditLogs}
+                isAr={isAr}
+                cardBg={cardBg}
+              />
+            </Suspense>
+          </ErrorBoundary>
         )}
 
         {/* ==================== TAB: SYSTEM HEALTH ==================== */}
         {activeTab === 'health' && (
-          <SystemHealthTab
-            health={health}
-            pendingListingsCount={pendingListings.length}
-            isAr={isAr}
-            cardBg={cardBg}
-          />
+          <ErrorBoundary isAr={isAr} onReset={() => loadAll()}>
+            <Suspense fallback={<div className="p-8 text-center text-sm opacity-60">Loading…</div>}>
+              <SystemHealthTab
+                health={health}
+                pendingListingsCount={pendingListings.length}
+                isAr={isAr}
+                cardBg={cardBg}
+              />
+            </Suspense>
+          </ErrorBoundary>
         )}
+        </ErrorBoundary>
       </main>
 
       {/* ==================== MODAL: INSPECT LISTING ==================== */}
@@ -2096,46 +1414,5 @@ export default function App() {
         </div>
       )}
     </div>
-  );
-}
-
-function KpiCard({
-  cardBg,
-  title,
-  value,
-  sub,
-  icon: Icon,
-  highlight,
-  onClick,
-}: {
-  cardBg: string;
-  title: string;
-  value: number | string;
-  sub: string;
-  icon: any;
-  highlight?: boolean;
-  onClick?: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`text-left rounded-3xl p-5 border transition hover:shadow-md ${cardBg} ${
-        highlight ? 'ring-2 ring-amber-500/60' : ''
-      }`}
-    >
-      <div className="flex items-center justify-between mb-3">
-        <span className="text-xs font-semibold opacity-65">{title}</span>
-        <div
-          className={`w-9 h-9 rounded-2xl flex items-center justify-center ${
-            highlight ? 'bg-amber-500 text-[#181512]' : 'bg-[#EB764E]/12 text-[#EB764E]'
-          }`}
-        >
-          <Icon className="w-4 h-4" />
-        </div>
-      </div>
-      <div className="text-3xl font-extrabold tracking-tight">{value}</div>
-      <p className="text-[11px] opacity-60 mt-1">{sub}</p>
-    </button>
   );
 }
