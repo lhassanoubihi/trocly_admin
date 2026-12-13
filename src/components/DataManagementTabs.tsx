@@ -555,6 +555,17 @@ export const DataManagementTabs = (props: DataManagementTabsProps) => {
                           <p className="text-[11px] opacity-60">
                             {u.exchangesCount} {isAr ? 'مبادلات' : 'échanges'}
                           </p>
+                          {Number(u.reportsCount || 0) > 0 && (
+                            <span className="inline-block mt-1 px-2 py-0.5 rounded-full bg-red-500/15 text-red-600 font-bold text-[10px]">
+                              {u.reportsCount}{' '}
+                              {isAr ? 'بلاغ(ات)' : u.reportsCount > 1 ? 'signalements' : 'signalement'}
+                              {Number(u.pendingReportsCount || 0) > 0
+                                ? isAr
+                                  ? ` (${u.pendingReportsCount} نشط)`
+                                  : ` (${u.pendingReportsCount} actif${u.pendingReportsCount > 1 ? 's' : ''})`
+                                : ''}
+                            </span>
+                          )}
                         </td>
                         <td className="p-4">
                           <div className="flex items-center justify-end gap-1.5">
@@ -639,7 +650,7 @@ export const DataManagementTabs = (props: DataManagementTabsProps) => {
                     ['ID', 'Type', 'Statut', 'Auteur', 'Annonce', 'Description', 'Date'],
                     filteredReports.map((r) => [
                       r.id,
-                      r.type,
+                      r.reportType || r.type || 'other',
                       r.status,
                       r.reporter?.displayName || '',
                       r.reportedListing?.title || '',
@@ -661,52 +672,142 @@ export const DataManagementTabs = (props: DataManagementTabsProps) => {
               </div>
             ) : (
               <div className="space-y-3">
-                {filteredReports.map((r) => (
-                  <div
-                    key={r.id}
-                    className={`rounded-3xl p-5 border flex flex-wrap items-center justify-between gap-4 ${cardBg}`}
-                  >
-                    <div className="space-y-1 max-w-2xl">
-                      <div className="flex items-center gap-2">
-                        <span className="px-2.5 py-0.5 rounded-full bg-red-500/15 text-red-500 text-xs font-bold">
-                          {r.type}
-                        </span>
-                        <span className="text-xs opacity-60">
-                          {r.reporter?.displayName || 'Membre'} ·{' '}
-                          {new Date(r.createdAt).toLocaleString()}
-                        </span>
-                      </div>
-                      {r.reportedListing && (
-                        <p className="text-sm font-bold">
-                          {isAr ? 'الإعلان:' : 'Annonce :'} {r.reportedListing.title}
-                        </p>
-                      )}
-                      {r.description && <p className="text-xs opacity-75">{r.description}</p>}
-                    </div>
-                    {r.status !== 'resolved' ? (
-                      <div className="flex items-center gap-2">
-                        <button
-                          onClick={() => handleResolveReport(r.id, false)}
-                          className="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold"
-                        >
-                          {isAr ? 'إغلاق البلاغ' : 'Classer résolu'}
-                        </button>
-                        {r.reportedListing && (
-                          <button
-                            onClick={() => handleResolveReport(r.id, true)}
-                            className="px-3.5 py-2 rounded-xl bg-red-600 text-white text-xs font-bold"
-                          >
-                            {isAr ? 'حل + أرشفة الإعلان' : 'Résoudre + Archiver'}
-                          </button>
+                {filteredReports.map((r) => {
+                  const rawType = (r.reportType || r.type || 'other') as string;
+                  const typeLabels: Record<string, { fr: string; ar: string }> = {
+                    abusive_content: { fr: 'Contenu abusif', ar: 'محتوى مسيء' },
+                    fraud: { fr: 'Fraude / Arnaque', ar: 'احتيال' },
+                    inappropriate_images: { fr: 'Images inappropriées', ar: 'صور غير لائقة' },
+                    spam: { fr: 'Spam / Fausse annonce', ar: 'إعلان مزعج' },
+                    other: { fr: 'Autre motif', ar: 'سبب آخر' },
+                  };
+                  const typeLabel = typeLabels[rawType]
+                    ? isAr
+                      ? typeLabels[rawType].ar
+                      : typeLabels[rawType].fr
+                    : rawType;
+                  const listing = r.reportedListing;
+                  const thumb = listing?.photos?.[0]
+                    ? resolvePhotoUrl(listing.photos[0])
+                    : '';
+
+                  return (
+                    <div
+                      key={r.id}
+                      className={`rounded-3xl p-5 border flex flex-wrap items-start justify-between gap-4 ${cardBg}`}
+                    >
+                      <div className="space-y-2 max-w-2xl flex-1 min-w-[260px]">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="px-2.5 py-0.5 rounded-full bg-red-500/15 text-red-500 text-xs font-bold">
+                            {typeLabel}
+                          </span>
+                          {r.status === 'resolved' ? (
+                            <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 text-xs font-bold">
+                              {isAr ? 'تمت المعالجة' : 'Résolu'}
+                            </span>
+                          ) : (
+                            <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-600 text-xs font-bold">
+                              {isAr ? 'قيد الانتظار' : 'En attente'}
+                            </span>
+                          )}
+                          <span className="text-xs opacity-60">
+                            {isAr ? 'المبلِّغ:' : 'Signalé par'}{' '}
+                            {r.reporter?.displayName || 'Membre'} ·{' '}
+                            {new Date(r.createdAt).toLocaleString()}
+                          </span>
+                        </div>
+
+                        {listing && (
+                          <div className="flex items-center gap-3 p-3 rounded-2xl bg-black/[0.03] border border-black/5">
+                            {thumb ? (
+                              <img
+                                src={thumb}
+                                alt={listing.title}
+                                className="w-14 h-14 rounded-xl object-cover shrink-0 border border-black/10"
+                              />
+                            ) : (
+                              <div className="w-14 h-14 rounded-xl bg-black/5 flex items-center justify-center shrink-0">
+                                <Package className="w-5 h-5 opacity-40" />
+                              </div>
+                            )}
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <p className="text-sm font-bold truncate">
+                                  {listing.title}
+                                </p>
+                                {listing.status && statusBadge(listing.status)}
+                              </div>
+                              <p className="text-xs opacity-70 truncate">
+                                {listing.user?.displayName
+                                  ? `${isAr ? 'المالك:' : 'Auteur :'} ${listing.user.displayName}`
+                                  : ''}
+                                {listing.city?.name
+                                  ? ` · ${isAr ? CITY_AR[listing.city.name] || listing.city.name : listing.city.name}`
+                                  : ''}
+                                {listing.category
+                                  ? ` · ${isAr ? CAT_AR[listing.category] || listing.category : listing.category}`
+                                  : ''}
+                              </p>
+                              {listing.description && (
+                                <p className="text-xs opacity-65 line-clamp-2">
+                                  {listing.description}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        )}
+
+                        {r.description && (
+                          <p className="text-xs opacity-80">
+                            <span className="font-semibold">
+                              {isAr ? 'تفاصيل البلاغ:' : 'Motif détaillé :'}{' '}
+                            </span>
+                            {r.description}
+                          </p>
                         )}
                       </div>
-                    ) : (
-                      <span className="px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-600 text-xs font-bold">
-                        {isAr ? 'تمت المعالجة' : 'Résolu'}
-                      </span>
-                    )}
-                  </div>
-                ))}
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        {listing && (
+                          <>
+                            <button
+                              onClick={() => setInspectListing(listing)}
+                              className="px-3 py-2 rounded-xl bg-black/5 hover:bg-black/10 text-xs font-bold inline-flex items-center gap-1.5"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              {isAr ? 'معاينة الإعلان' : "Voir l'annonce"}
+                            </button>
+                            <button
+                              onClick={() => handleDeleteListing(listing)}
+                              className="px-3 py-2 rounded-xl bg-red-600/15 text-red-600 hover:bg-red-600 hover:text-white text-xs font-bold inline-flex items-center gap-1.5 transition"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              {isAr ? 'حذف الإعلان' : "Supprimer l'annonce"}
+                            </button>
+                          </>
+                        )}
+                        {r.status !== 'resolved' && (
+                          <>
+                            <button
+                              onClick={() => handleResolveReport(r.id, false)}
+                              className="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold"
+                            >
+                              {isAr ? 'إغلاق البلاغ' : 'Classer résolu'}
+                            </button>
+                            {listing && (
+                              <button
+                                onClick={() => handleResolveReport(r.id, true)}
+                                className="px-3.5 py-2 rounded-xl bg-red-600 text-white text-xs font-bold"
+                              >
+                                {isAr ? 'حل + أرشفة الإعلان' : 'Résoudre + Archiver'}
+                              </button>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
