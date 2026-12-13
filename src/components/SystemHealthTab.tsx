@@ -24,81 +24,140 @@ export const SystemHealthTab: React.FC<SystemHealthTabProps> = ({
   isAr,
   cardBg,
 }) => {
+  const isApiOnline = Boolean(health && health.database);
+  const offlineLabel = isAr ? 'غير متصل' : 'Hors ligne';
+
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
       <HealthCard
         cardBg={cardBg}
         icon={Server}
         title={isAr ? 'قاعدة البيانات' : 'Base de données'}
-        status={health?.database || 'PostgreSQL'}
-        detail={`${health?.dbLatencyMs ?? '—'} ms · Node ${health?.nodeVersion || ''}`}
-        ok={Boolean(health)}
+        status={isApiOnline ? health.database : offlineLabel}
+        detail={
+          isApiOnline
+            ? `${health?.dbLatencyMs ?? '—'} ms`
+            : isAr
+              ? 'تعذر الاتصال بالخادم'
+              : 'Serveur API inaccessible'
+        }
+        ok={isApiOnline}
       />
       <HealthCard
         cardBg={cardBg}
         icon={MessageSquare}
         title="WhatsApp Cloud API"
-        status={health?.whatsappConfigured ? 'Actif (OTP 1 fois)' : 'Mode Dev'}
+        status={
+          !isApiOnline
+            ? offlineLabel
+            : health?.whatsappConfigured
+              ? isAr
+                ? 'نشط (OTP مرة واحدة)'
+                : 'Actif (OTP 1 fois)'
+              : isAr
+                ? 'وضع التطوير'
+                : 'Mode Dev'
+        }
         detail="Meta Graph API v25.0"
-        ok={Boolean(health?.whatsappConfigured)}
+        ok={Boolean(isApiOnline && health?.whatsappConfigured)}
       />
       <HealthCard
         cardBg={cardBg}
         icon={Bell}
         title="Firebase Push (FCM)"
-        status={health?.fcmConfigured ? 'Configuré' : 'Base in-app active'}
-        detail="Notifications temps réel"
-        ok={Boolean(health?.fcmConfigured)}
+        status={
+          !isApiOnline
+            ? offlineLabel
+            : health?.fcmConfigured
+              ? isAr
+                ? 'مُهيأ'
+                : 'Configuré'
+              : isAr
+                ? 'إشعارات داخلية فقط'
+                : 'Base in-app active'
+        }
+        detail={isAr ? 'إشعارات فورية' : 'Notifications temps réel'}
+        ok={Boolean(isApiOnline && health?.fcmConfigured)}
       />
       <HealthCard
         cardBg={cardBg}
         icon={Cloud}
-        title="Cloudinary Médias"
-        status={health?.cloudinaryConfigured ? 'Connecté' : 'Stockage local'}
-        detail="Compression & CDN images"
-        ok={Boolean(health?.cloudinaryConfigured)}
+        title={isAr ? 'وسائط Cloudinary' : 'Cloudinary Médias'}
+        status={
+          !isApiOnline
+            ? offlineLabel
+            : health?.cloudinaryConfigured
+              ? isAr
+                ? 'متصل'
+                : 'Connecté'
+              : isAr
+                ? 'تخزين محلي'
+                : 'Stockage local'
+        }
+        detail={isAr ? 'ضغط الصور و CDN' : 'Compression & CDN images'}
+        ok={Boolean(isApiOnline && health?.cloudinaryConfigured)}
       />
       <HealthCard
         cardBg={cardBg}
         icon={Sparkles}
         title={isAr ? 'الترجمة التلقائية للعربية' : 'Traduction Arabe Auto'}
-        status="Active (FR ⇄ AR)"
+        status={isApiOnline ? (isAr ? 'نشطة (FR ⇄ AR)' : 'Active (FR ⇄ AR)') : offlineLabel}
         detail={
           isAr ? 'ترجمة العناوين والأوصاف' : 'Titres, descriptions et souhaits'
         }
-        ok
+        ok={isApiOnline}
       />
       <HealthCard
         cardBg={cardBg}
         icon={ClipboardCheck}
         title={isAr ? 'المراجعة قبل النشر' : 'Modération pré-publication'}
-        status="Activée"
-        detail={`${pendingListingsCount} en attente`}
-        ok
+        status={isApiOnline ? (isAr ? 'مفعّلة' : 'Activée') : offlineLabel}
+        detail={
+          isAr
+            ? `${pendingListingsCount} قيد الانتظار`
+            : `${pendingListingsCount} en attente`
+        }
+        ok={isApiOnline}
       />
       <HealthCard
         cardBg={cardBg}
         icon={Shield}
         title={isAr ? 'التدقيق الذكي LLM' : 'LLM Content Moderation'}
-        status={health?.llmModeration?.activeProvider || 'Active'}
-        detail={`${health?.llmModeration?.totalChecked ?? 0} analysées · ${health?.llmModeration?.blockedCount ?? 0} bloquées`}
-        ok
+        status={
+          isApiOnline
+            ? health?.llmModeration?.activeProvider || (isAr ? 'نشط' : 'Active')
+            : offlineLabel
+        }
+        detail={
+          isAr
+            ? `${health?.llmModeration?.totalChecked ?? 0} تم فحصها · ${health?.llmModeration?.blockedCount ?? 0} محظورة`
+            : `${health?.llmModeration?.totalChecked ?? 0} analysées · ${health?.llmModeration?.blockedCount ?? 0} bloquées`
+        }
+        ok={isApiOnline}
       />
       <HealthCard
         cardBg={cardBg}
         icon={MessageSquare}
-        title={isAr ? 'دردشة خارجية فورية' : 'External Real-Time Chat'}
-        status={health?.externalChat?.provider || 'firebase-cloud-firestore'}
-        detail="Zero Primary-DB Message Storage"
-        ok={health?.externalChat?.primaryDbStorage === false}
+        title={isAr ? 'الدردشة الفورية' : 'Messagerie Temps Réel'}
+        status={isApiOnline ? 'PostgreSQL + Socket.IO' : offlineLabel}
+        detail={
+          isAr
+            ? 'تخزين دائم للرسائل وإيصالات القراءة'
+            : 'Persistance PostgreSQL + Temps réel'
+        }
+        ok={isApiOnline}
       />
       <HealthCard
         cardBg={cardBg}
         icon={MapPin}
         title={isAr ? 'نقطة اللقاء المثلى' : 'Optimal Safe Meeting Point'}
-        status="Geodesic + OSM Safe Zones"
-        detail="Spherical Midpoint & Equidistance"
-        ok
+        status={isApiOnline ? 'Geodesic + OSM' : offlineLabel}
+        detail={
+          isAr
+            ? 'نقطة منتصف متساوية المسافة ومناطق آمنة'
+            : 'Spherical Midpoint & Equidistance'
+        }
+        ok={isApiOnline}
       />
       <HealthCard
         cardBg={cardBg}
@@ -106,9 +165,15 @@ export const SystemHealthTab: React.FC<SystemHealthTabProps> = ({
         title={
           isAr ? 'محرك الرغبات والتوصيات' : 'DB Wishlists & Recs Engine'
         }
-        status={`${health?.wishlistsCount ?? 0} wishlists`}
+        status={
+          isApiOnline
+            ? isAr
+              ? `${health?.wishlistsCount ?? 0} رغبة`
+              : `${health?.wishlistsCount ?? 0} wishlists`
+            : offlineLabel
+        }
         detail="PostgreSQL wishlists + Double Coincidence"
-        ok
+        ok={isApiOnline}
       />
     </div>
   );

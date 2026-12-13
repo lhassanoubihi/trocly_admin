@@ -32,7 +32,7 @@ interface OverviewTabProps {
   onNavigate: (tab: string) => void;
 }
 
-const CHART_COLORS = ['#EB764E', '#181512', '#F59E0B', '#10B981', '#6366F1', '#EC4899', '#14B8A6'];
+const CHART_COLORS = ['#EB764E', '#3B82F6', '#F59E0B', '#10B981', '#6366F1', '#EC4899', '#14B8A6'];
 
 const CAT_AR: Record<string, string> = {
   Vêtements: 'ملابس',
@@ -132,9 +132,15 @@ export const OverviewTab = ({
                 label: isAr ? CAT_AR[category.category] || category.category : category.category,
               }))}
             >
-              <XAxis dataKey="label" tick={{ fontSize: 11 }} />
-              <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-              <Tooltip />
+              <XAxis dataKey="label" tick={{ fontSize: 11, fill: dark ? '#C8BEB4' : '#57534E' }} />
+              <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: dark ? '#C8BEB4' : '#57534E' }} />
+              <Tooltip
+                contentStyle={
+                  dark
+                    ? { backgroundColor: '#1D1916', border: '1px solid rgba(255,255,255,0.12)', borderRadius: 12, color: '#FAF5F0' }
+                    : { backgroundColor: '#FFFFFF', border: '1px solid rgba(0,0,0,0.08)', borderRadius: 12, color: '#181512' }
+                }
+              />
               <Bar dataKey="count" fill="#EB764E" radius={[10, 10, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
@@ -166,7 +172,13 @@ export const OverviewTab = ({
                     <Cell key={idx} fill={CHART_COLORS[idx % CHART_COLORS.length]} />
                   ))}
                 </Pie>
-                <Tooltip />
+                <Tooltip
+                  contentStyle={
+                    dark
+                      ? { backgroundColor: '#1D1916', border: '1px solid rgba(255,255,255,0.12)', borderRadius: 12, color: '#FAF5F0' }
+                      : { backgroundColor: '#FFFFFF', border: '1px solid rgba(0,0,0,0.08)', borderRadius: 12, color: '#181512' }
+                  }
+                />
               </PieChart>
             </ResponsiveContainer>
           </div>
@@ -225,7 +237,7 @@ function KpiCard({
     <button
       type="button"
       onClick={onClick}
-      className={`text-left rounded-3xl p-5 border transition hover:shadow-md ${cardBg} ${
+      className={`text-start rounded-3xl p-5 border transition hover:shadow-md ${cardBg} ${
         highlight ? 'ring-2 ring-amber-500/60' : ''
       }`}
     >

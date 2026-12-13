@@ -185,11 +185,12 @@ export const AiCyclesTab: React.FC<AiCyclesTabProps> = ({
               >
                 <div>
                   <div className="font-bold text-sm">
-                    {c.userA} ({c.listingA}) → {c.userC} ({c.listingC}) →{' '}
-                    {c.userB} ({c.listingB})
+                    {c.userA} ({c.listingA}) → {c.userB} ({c.listingB}) →{' '}
+                    {c.userC} ({c.listingC}) → {c.userA}
                   </div>
                   <div className="opacity-65 mt-0.5">
-                    RDV suggéré : {c.meetingPoint} · Accord {c.acceptedCount}/3
+                    {isAr ? 'نقطة اللقاء المقترحة' : 'RDV suggéré'} : {c.meetingPoint} ·{' '}
+                    {isAr ? 'موافقة' : 'Accord'} {c.acceptedCount}/3
                   </div>
                 </div>
                 <span className="px-3 py-1 rounded-full bg-[#EB764E]/15 text-[#EB764E] font-bold uppercase">
@@ -200,19 +201,29 @@ export const AiCyclesTab: React.FC<AiCyclesTabProps> = ({
             {detectedCycles.slice(0, 8).map((d: any) => (
               <div
                 key={d.cycleKey}
-                className="p-4 rounded-2xl bg-black/[0.02] border border-black/5 flex flex-wrap items-center justify-between gap-3"
+                className="p-4 rounded-2xl bg-current/[0.03] border border-current/10 flex flex-wrap items-center justify-between gap-3"
               >
                 <div>
-                  <div className="font-semibold">{d.explanationFr}</div>
+                  <div className="font-semibold">
+                    {isAr ? d.explanationAr || d.explanationFr : d.explanationFr}
+                  </div>
                   <div className="opacity-65 mt-0.5">
-                    Point équidistant : {d.suggestedMeetingPoint?.name}
+                    {isAr ? 'نقطة متساوية المسافة' : 'Point équidistant'} :{' '}
+                    {d.suggestedMeetingPoint?.name}
                   </div>
                 </div>
                 <span className="px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-600 font-bold">
-                  {d.matchScore}% match
+                  {d.matchScore}% {isAr ? 'تطابق' : 'match'}
                 </span>
               </div>
             ))}
+            {detectedCycles.length > 8 && (
+              <p className="text-xs opacity-60 pt-1">
+                {isAr
+                  ? `عرض 8 من أصل ${detectedCycles.length} دورة مكتشفة (صدّر CSV للكل).`
+                  : `Affichage de 8 sur ${detectedCycles.length} cycles détectés (exportez en CSV pour la liste complète).`}
+              </p>
+            )}
           </div>
         )}
       </div>

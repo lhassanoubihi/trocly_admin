@@ -42,16 +42,16 @@ export const ExchangesTab = ({ exchanges, cardBg, isAr }: ExchangesTabProps) => 
     </div>
     <div className={`rounded-3xl border overflow-hidden ${cardBg}`}>
       <div className="overflow-x-auto">
-        <table className="w-full text-left text-xs">
-          <thead className="border-b border-black/5 bg-black/[0.02] text-[11px] uppercase opacity-65">
+        <table className="w-full text-start text-xs">
+          <thead className="border-b border-current/10 bg-current/[0.03] text-[11px] uppercase opacity-65">
             <tr>
-              <th className="p-4">{isAr ? 'الأطراف' : 'Participants'}</th>
-              <th className="p-4">{isAr ? 'المكان' : 'Lieu'}</th>
-              <th className="p-4">{isAr ? 'التاريخ' : 'Date'}</th>
-              <th className="p-4">{isAr ? 'الحالة' : 'Statut'}</th>
+              <th className="p-4 text-start">{isAr ? 'الأطراف' : 'Participants'}</th>
+              <th className="p-4 text-start">{isAr ? 'المكان' : 'Lieu'}</th>
+              <th className="p-4 text-start">{isAr ? 'التاريخ' : 'Date'}</th>
+              <th className="p-4 text-start">{isAr ? 'الحالة' : 'Statut'}</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-black/5">
+          <tbody className="divide-y divide-current/10">
             {exchanges.length === 0 ? (
               <tr>
                 <td colSpan={4} className="p-10 text-center opacity-60">

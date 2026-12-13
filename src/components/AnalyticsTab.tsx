@@ -47,23 +47,30 @@ function buildLast14DaysTrend(
     listings: number;
     validatedSwaps: number;
   }> = [];
+  const toLocalDateKey = (date: Date) =>
+    `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+
+  const toSlotKey = (raw?: string) => {
+    if (!raw) return '';
+    const parsed = new Date(raw);
+    if (Number.isNaN(parsed.getTime())) return String(raw).slice(0, 10);
+    return toLocalDateKey(parsed);
+  };
+
   const now = new Date();
   for (let i = 13; i >= 0; i--) {
-    const d = new Date(now);
-    d.setDate(now.getDate() - i);
-    const key = d.toISOString().slice(0, 10);
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+    const key = toLocalDateKey(d);
     const label = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
     days.push({ key, label, users: 0, listings: 0, validatedSwaps: 0 });
   }
   const byKey = new Map(days.map((d) => [d.key, d]));
   for (const u of users) {
-    const k = u?.createdAt ? String(u.createdAt).slice(0, 10) : '';
-    const slot = byKey.get(k);
+    const slot = byKey.get(toSlotKey(u?.createdAt));
     if (slot) slot.users += 1;
   }
   for (const l of listings) {
-    const k = l?.createdAt ? String(l.createdAt).slice(0, 10) : '';
-    const slot = byKey.get(k);
+    const slot = byKey.get(toSlotKey(l?.createdAt));
     if (slot) slot.listings += 1;
   }
   for (const exchange of exchanges) {
@@ -71,8 +78,7 @@ function buildLast14DaysTrend(
       continue;
     }
     const timestamp = exchange.scannedAt || exchange.updatedAt || exchange.createdAt;
-    const k = timestamp ? String(timestamp).slice(0, 10) : '';
-    const slot = byKey.get(k);
+    const slot = byKey.get(toSlotKey(timestamp));
     if (slot) slot.validatedSwaps += 1;
   }
   return days;
@@ -122,8 +128,11 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
   ).map(([name, value]) => ({ name, value }));
 
   const cardCls = dark
-    ? 'bg-zinc-900 border-zinc-800 text-zinc-100'
-    : 'bg-white border-stone-200 text-stone-900';
+    ? 'bg-[#1D1916] border-white/10 text-[#FAF5F0]'
+    : 'bg-white border-black/5 text-[#181512]';
+  const tooltipStyle = dark
+    ? { backgroundColor: '#1D1916', border: '1px solid rgba(255,255,255,0.12)', borderRadius: 12, color: '#FAF5F0' }
+    : { backgroundColor: '#FFFFFF', border: '1px solid rgba(0,0,0,0.08)', borderRadius: 12, color: '#181512' };
 
   return (
     <div className="space-y-6">
@@ -202,40 +211,46 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={cityCounts.length ? cityCounts : [{ city: '—', count: 0 }]}>
                 <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
-                <XAxis dataKey="city" tick={{ fontSize: 11 }} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-                <Tooltip />
+                <XAxis dataKey="city" tick={{ fontSize: 11, fill: dark ? '#C8BEB4' : '#57534E' }} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: dark ? '#C8BEB4' : '#57534E' }} />
+                <Tooltip contentStyle={tooltipStyle} />
                 <Bar dataKey="count" fill="#EB764E" radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        <div className={`p-5 rounded-2xl border ${cardCls}`}>
+        <div className={`p-5 rounded-3xl border ${cardCls}`}>
           <h3 className="font-semibold mb-4">
             {isAr ? 'حالة الدورات الثلاثية' : 'Statut des cycles 3-voies'}
           </h3>
-          <div className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={cycleStatusCounts.length ? cycleStatusCounts : [{ name: 'N/A', value: 1 }]}
-                  dataKey="value"
-                  nameKey="name"
-                  cx="50%"
-                  cy="50%"
-                  outerRadius={80}
-                  label
-                >
-                  {(cycleStatusCounts.length ? cycleStatusCounts : [{ name: 'N/A', value: 1 }]).map(
-                    (_, idx) => (
+          <div className="h-64 flex items-center justify-center">
+            {cycleStatusCounts.length === 0 ? (
+              <p className="text-xs opacity-60 text-center">
+                {isAr
+                  ? 'لا توجد دورات ثلاثية مسجلة حالياً.'
+                  : 'Aucun cycle 3-voies enregistré pour le moment.'}
+              </p>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={cycleStatusCounts}
+                    dataKey="value"
+                    nameKey="name"
+                    cx="50%"
+                    cy="50%"
+                    outerRadius={80}
+                    label
+                  >
+                    {cycleStatusCounts.map((_, idx) => (
                       <Cell key={idx} fill={COLORS[idx % COLORS.length]} />
-                    )
-                  )}
-                </Pie>
-                <Tooltip />
-              </PieChart>
-            </ResponsiveContainer>
+                    ))}
+                  </Pie>
+                  <Tooltip contentStyle={tooltipStyle} />
+                </PieChart>
+              </ResponsiveContainer>
+            )}
           </div>
         </div>
       </div>

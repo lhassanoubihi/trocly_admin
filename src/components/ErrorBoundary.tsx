@@ -11,6 +11,10 @@ interface ErrorBoundaryState {
   errorMessage: string;
 }
 
+/**
+ * React error boundary isolating runtime failures per dashboard tab and providing
+ * a localized FR/AR recovery button without crashing the entire admin shell.
+ */
 export class ErrorBoundary extends React.Component<
   ErrorBoundaryProps,
   ErrorBoundaryState

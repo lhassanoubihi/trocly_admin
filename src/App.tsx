@@ -1,4 +1,5 @@
-import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   LayoutDashboard,
   ShieldAlert,
@@ -8,42 +9,40 @@ import {
   Activity,
   LogOut,
   RefreshCw,
-  Search,
   CheckCircle2,
   XCircle,
-  Archive,
-  RotateCcw,
   Sun,
   Moon,
   Globe,
   TrendingUp,
-  MapPin,
-  Star,
   AlertTriangle,
   Sparkles,
   ClipboardCheck,
-  Trash2,
-  UserPlus,
-  Edit3,
-  Eye,
-  Ban,
-  Check,
   X,
-  Download,
-  Languages,
   Shield,
+  Menu,
 } from 'lucide-react';
 import {
   adminApi,
   getApiBase,
   getToken,
-  LIVE_API_URL,
-  LOCAL_API_URL,
+  isLocalAdminHost,
   setApiBase,
   setToken,
+  setUnauthorizedHandler,
 } from './api';
-import { exportCsv } from './utils/csv';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { LoginView } from './components/LoginView';
+import { AdminModals } from './components/AdminModals';
+import {
+  CAT_AR,
+  CITY_AR,
+  MOROCCAN_CITIES,
+  VALID_TABS,
+  type AdminProfile,
+  type TabKey,
+  type UserFormState,
+} from './types/admin';
 const AiCyclesTab = lazy(() =>
   import('./components/AiCyclesTab').then((m) => ({ default: m.AiCyclesTab }))
 );
@@ -66,45 +65,6 @@ const ExchangesTab = lazy(() =>
   import('./components/ExchangesTab').then((m) => ({ default: m.ExchangesTab }))
 );
 
-type TabKey =
-  | 'overview'
-  | 'pending'
-  | 'listings'
-  | 'users'
-  | 'reports'
-  | 'exchanges'
-  | 'ai_cycles'
-  | 'analytics'
-  | 'audit'
-  | 'health';
-
-const MOROCCAN_CITIES = [
-  { id: 1, name: 'Meknès', ar: 'مكناس' },
-  { id: 2, name: 'Fès', ar: 'فاس' },
-  { id: 3, name: 'Rabat', ar: 'الرباط' },
-  { id: 4, name: 'Casablanca', ar: 'الدار البيضاء' },
-  { id: 5, name: 'Marrakech', ar: 'مراكش' },
-  { id: 6, name: 'Tanger', ar: 'طنجة' },
-  { id: 7, name: 'Agadir', ar: 'أكادير' },
-  { id: 8, name: 'Oujda', ar: 'وجدة' },
-  { id: 9, name: 'Kénitra', ar: 'القنيطرة' },
-  { id: 10, name: 'Tétouan', ar: 'تطوان' },
-];
-
-const CAT_AR: Record<string, string> = {
-  Vêtements: 'ملابس',
-  Électronique: 'إلكترونيات',
-  Maison: 'منزل',
-  Sport: 'رياضة',
-  Livres: 'كتب',
-  Bricolage: 'أدوات',
-  Autre: 'أخرى',
-};
-
-const CITY_AR: Record<string, string> = Object.fromEntries(
-  MOROCCAN_CITIES.map((c) => [c.name, c.ar]),
-);
-
 export default function App() {
   const [token, setTokenState] = useState<string>(getToken());
   const [apiUrl, setApiUrlState] = useState<string>(getApiBase());
@@ -116,13 +76,36 @@ export default function App() {
   );
   useEffect(() => {
     localStorage.setItem('trocly_admin_dark', String(dark));
+    document.documentElement.classList.toggle('dark', dark);
   }, [dark]);
   useEffect(() => {
     localStorage.setItem('trocly_admin_lang', lang);
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
   }, [lang]);
-  const [activeTab, setActiveTab] = useState<TabKey>('overview');
+  const [activeTab, setActiveTab] = useState<TabKey>(() => {
+    const hash = window.location.hash.replace(/^#/, '') as TabKey;
+    return VALID_TABS.includes(hash) ? hash : 'overview';
+  });
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // Login state
+  useEffect(() => {
+    const targetHash = `#${activeTab}`;
+    if (window.location.hash !== targetHash) {
+      window.history.replaceState(null, '', targetHash);
+    }
+  }, [activeTab]);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const hash = window.location.hash.replace(/^#/, '') as TabKey;
+      if (VALID_TABS.includes(hash)) setActiveTab(hash);
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  // Login state (zero hardcoded production credentials or personal phone numbers)
   const [loginMode, setLoginMode] = useState<'admin' | 'otp'>('admin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -131,9 +114,14 @@ export default function App() {
   const [otpCode, setOtpCode] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState('');
+  const [currentAdmin, setCurrentAdmin] = useState<AdminProfile | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const canSwitchApi = isLocalAdminHost();
 
   // Data state
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const queryClient = useQueryClient();
   const [translatingAll, setTranslatingAll] = useState(false);
   const [toast, setToast] = useState<{ msg: string; type: 'ok' | 'err' } | null>(null);
   const [dashboard, setDashboard] = useState<any>(null);
@@ -158,8 +146,20 @@ export default function App() {
   const [rejectReason, setRejectReason] = useState('');
 
   const [userModalOpen, setUserModalOpen] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (rejectModalListing) setRejectModalListing(null);
+      else if (inspectListing) setInspectListing(null);
+      else if (userModalOpen) setUserModalOpen(false);
+      else if (mobileMenuOpen) setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [rejectModalListing, inspectListing, userModalOpen, mobileMenuOpen]);
   const [editingUser, setEditingUser] = useState<any | null>(null);
-  const [userForm, setUserForm] = useState({
+  const [userForm, setUserForm] = useState<UserFormState>({
     displayName: '',
     email: '',
     password: '',
@@ -174,66 +174,158 @@ export default function App() {
   const isAr = lang === 'ar';
 
   const showToast = (msg: string, type: 'ok' | 'err' = 'ok') => {
-    setToast({ msg, type });
-    setTimeout(() => setToast(null), 3800);
-  };
-
-  const resolvePhotoUrl = (url?: string) => {
-    if (!url) return '';
-    if (url.startsWith('http://') || url.startsWith('https://')) return url;
-    return `${getApiBase()}${url}`;
-  };
-
-  const loadAll = async () => {
-    if (!getToken()) return;
-    setLoading(true);
-    try {
-      const [dash, cats, top, reps, lsts, pend, usrs, exs, hlth, aiCyc, auds] = await Promise.all([
-        adminApi.getDashboard().catch(() => null),
-        adminApi.getPopularCategories().catch(() => []),
-        adminApi.getTopUsers().catch(() => []),
-        adminApi.getReports().catch(() => []),
-        adminApi.getListings().catch(() => []),
-        adminApi.getPendingListings().catch(() => []),
-        adminApi.getUsers().catch(() => []),
-        adminApi.getExchanges().catch(() => []),
-        adminApi.getSystemHealth().catch(() => null),
-        adminApi.getAiAndCycles().catch(() => null),
-        adminApi.getAuditLogs().catch(() => []),
-      ]);
-      setDashboard(dash);
-      setCategories(cats || []);
-      setTopUsers(top || []);
-      setReports(reps || []);
-      setListings(lsts || []);
-      setPendingListings(pend || []);
-      setUsers(usrs || []);
-      setExchanges(exs || []);
-      setHealth(hlth);
-      setAiCycles(aiCyc);
-      setAuditLogs(auds || []);
-    } catch (e: any) {
-      showToast(e?.message || 'Erreur de chargement', 'err');
-    } finally {
-      setLoading(false);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
     }
+    setToast({ msg, type });
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 3800);
   };
 
   useEffect(() => {
-    if (token) {
-      loadAll();
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const clearAllSensitiveState = () => {
+    setDashboard(null);
+    setCategories([]);
+    setTopUsers([]);
+    setReports([]);
+    setListings([]);
+    setPendingListings([]);
+    setUsers([]);
+    setExchanges([]);
+    setAiCycles(null);
+    setAuditLogs([]);
+    setHealth(null);
+    setInspectListing(null);
+    setRejectModalListing(null);
+    setRejectReason('');
+    setUserModalOpen(false);
+    setEditingUser(null);
+    setCurrentAdmin(null);
+  };
+
+  useEffect(() => {
+    setUnauthorizedHandler((_status, msg) => {
+      clearAllSensitiveState();
+      setTokenState('');
+      setAuthError(
+        msg ||
+          (isAr
+            ? 'انتهت الجلسة أو ليس لديك صلاحية المدير.'
+            : 'Session expirée ou accès administrateur refusé.'),
+      );
+    });
+    return () => setUnauthorizedHandler(null);
+  }, [isAr]);
+
+  const resolvePhotoUrl = (url?: string) => {
+    if (!url) return '';
+    const clean = url.trim();
+    if (clean.startsWith('/uploads/')) return `${getApiBase()}${clean}`;
+    try {
+      const parsed = new URL(clean);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        return parsed.toString();
+      }
+    } catch {
+      // Fall through to empty string for unsafe protocols (javascript:, data:, etc.)
     }
-  }, [token]);
+    return '';
+  };
+
+  const adminDataQuery = useQuery({
+    queryKey: ['admin-data', token],
+    enabled: Boolean(token),
+    queryFn: async () => {
+      const entries = [
+        ['dashboard', adminApi.getDashboard()],
+        ['categories', adminApi.getPopularCategories()],
+        ['topUsers', adminApi.getTopUsers()],
+        ['reports', adminApi.getReports()],
+        ['listings', adminApi.getListings()],
+        ['pending', adminApi.getPendingListings()],
+        ['users', adminApi.getUsers()],
+        ['exchanges', adminApi.getExchanges()],
+        ['health', adminApi.getSystemHealth()],
+        ['aiCycles', adminApi.getAiAndCycles()],
+        ['auditLogs', adminApi.getAuditLogs()],
+      ] as const;
+
+      const settled = await Promise.allSettled(entries.map(([, p]) => p));
+      const failures: string[] = [];
+      const result: Record<string, any> = {};
+      settled.forEach((s, idx) => {
+        const key = entries[idx][0];
+        if (s.status === 'fulfilled') {
+          result[key] = s.value;
+        } else {
+          failures.push(`${key}: ${s.reason?.message || 'Erreur'}`);
+          result[key] = null;
+        }
+      });
+
+      if (failures.length === entries.length) {
+        throw new Error(failures[0] || 'Serveur API inaccessible.');
+      }
+
+      return { ...result, partialFailures: failures } as Record<string, any> & {
+        partialFailures: string[];
+      };
+    },
+  });
+
+  useEffect(() => {
+    setLoading(adminDataQuery.isFetching);
+    if (adminDataQuery.error) {
+      setLoadError((adminDataQuery.error as Error).message || 'Erreur de chargement');
+      return;
+    }
+    const data = adminDataQuery.data;
+    if (!data) return;
+    setDashboard(data.dashboard ?? null);
+    setCategories(data.categories || []);
+    setTopUsers(data.topUsers || []);
+    setReports(data.reports || []);
+    setListings(data.listings || []);
+    setPendingListings(data.pending || []);
+    setUsers(data.users || []);
+    setExchanges(data.exchanges || []);
+    setHealth(data.health ?? null);
+    setAiCycles(data.aiCycles ?? null);
+    setAuditLogs(data.auditLogs || []);
+    setLoadError(
+      data.partialFailures?.length
+        ? isAr
+          ? `فشل تحميل بعض البيانات (${data.partialFailures.length}).`
+          : `Certaines données n'ont pas pu être chargées (${data.partialFailures.length}).`
+        : '',
+    );
+  }, [adminDataQuery.data, adminDataQuery.error, adminDataQuery.isFetching, isAr]);
+
+  const loadAll = async () => {
+    if (!getToken()) return;
+    await queryClient.invalidateQueries({ queryKey: ['admin-data'] });
+  };
 
   const handleAdminLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError('');
     setAuthLoading(true);
     try {
-      setApiBase(apiUrl);
+      if (canSwitchApi) setApiBase(apiUrl);
       const res = await adminApi.login(email, password);
       setToken(res.accessToken);
+      setCurrentAdmin(res.admin || { email });
       setTokenState(res.accessToken);
+      setPassword('');
       showToast(isAr ? 'تم تسجيل دخول المدير بنجاح' : 'Connexion administrateur réussie');
     } catch (err: any) {
       setAuthError(err?.message || 'Échec de connexion');
@@ -247,14 +339,39 @@ export default function App() {
     setAuthError('');
     setAuthLoading(true);
     try {
-      setApiBase(apiUrl);
+      if (canSwitchApi) setApiBase(apiUrl);
       if (!otpSent) {
         await adminApi.sendOtp(phone);
         setOtpSent(true);
         showToast(isAr ? 'تم إرسال الرمز عبر واتساب' : 'Code OTP envoyé sur WhatsApp');
       } else {
         const res = await adminApi.verifyOtp(phone, otpCode);
+        const role = res.user?.role;
+        if (role && role !== 'admin' && role !== 'super_admin') {
+          throw new Error(
+            isAr
+              ? 'هذا الحساب ليس لديه صلاحيات المدير.'
+              : 'Ce compte ne dispose pas des droits administrateur.',
+          );
+        }
         setToken(res.accessToken);
+        // Verify admin authorization against protected endpoint before mounting admin shell
+        try {
+          await adminApi.getDashboard();
+        } catch {
+          setToken('');
+          throw new Error(
+            isAr
+              ? 'تم رفض الوصول: الحساب ليس مديراً.'
+              : 'Accès refusé : ce compte n\'est pas administrateur.',
+          );
+        }
+        setCurrentAdmin({
+          email: res.user?.email || phone,
+          name: res.user?.displayName || 'Admin',
+          role: role || 'admin',
+        });
+        setOtpCode('');
         setTokenState(res.accessToken);
         showToast(isAr ? 'تم الاتصال بنجاح' : 'Connecté via WhatsApp OTP');
       }
@@ -267,6 +384,7 @@ export default function App() {
 
   const handleLogout = () => {
     setToken('');
+    clearAllSensitiveState();
     setTokenState('');
   };
 
@@ -290,8 +408,18 @@ export default function App() {
   const handleConfirmReject = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!rejectModalListing) return;
+    const cleanReason = rejectReason.trim();
+    if (cleanReason.length < 3) {
+      showToast(
+        isAr
+          ? 'يرجى كتابة سبب واضح للرفض (3 أحرف على الأقل).'
+          : 'Veuillez saisir un motif de refus (3 caractères min.).',
+        'err',
+      );
+      return;
+    }
     try {
-      await adminApi.rejectListing(rejectModalListing.id, rejectReason);
+      await adminApi.rejectListing(rejectModalListing.id, cleanReason);
       showToast(
         isAr ? 'تم رفض الإعلان وإشعار صاحبه' : 'Annonce refusée et propriétaire notifié.',
       );
@@ -388,6 +516,16 @@ export default function App() {
 
   const handleSaveUser = async (e: React.FormEvent) => {
     e.preventDefault();
+    const trimmedPass = userForm.password.trim();
+    if (trimmedPass.length > 0 && trimmedPass.length < 6) {
+      showToast(
+        isAr
+          ? 'يجب أن تتكون كلمة المرور من 6 أحرف على الأقل.'
+          : 'Le mot de passe doit contenir au moins 6 caractères.',
+        'err',
+      );
+      return;
+    }
     setUserSaving(true);
     try {
       if (editingUser) {
@@ -400,8 +538,8 @@ export default function App() {
           whatsappVerified: userForm.whatsappVerified,
           isActive: userForm.isActive,
         };
-        if (userForm.password.trim().length >= 6) {
-          payload.password = userForm.password.trim();
+        if (trimmedPass.length >= 6) {
+          payload.password = trimmedPass;
         }
         await adminApi.updateUser(editingUser.id, payload);
         showToast(isAr ? 'تم تحديث المستخدم بنجاح' : 'Utilisateur mis à jour avec succès.');
@@ -409,7 +547,7 @@ export default function App() {
         await adminApi.createUser({
           displayName: userForm.displayName,
           email: userForm.email,
-          password: userForm.password,
+          password: trimmedPass || undefined,
           whatsappNumber: userForm.whatsappNumber,
           cityId: Number(userForm.cityId),
           role: userForm.role,
@@ -427,10 +565,32 @@ export default function App() {
   };
 
   const handleToggleSuspendUser = async (u: any) => {
-    try {
-      await adminApi.updateUser(u.id, { isActive: u.isActive === false });
+    if (
+      currentAdmin?.email &&
+      u.email &&
+      currentAdmin.email.toLowerCase() === String(u.email).toLowerCase()
+    ) {
       showToast(
-        u.isActive === false
+        isAr
+          ? 'لا يمكنك تعليق حساب المدير الحالي.'
+          : 'Vous ne pouvez pas suspendre votre propre compte administrateur.',
+        'err',
+      );
+      return;
+    }
+    const willSuspend = u.isActive !== false;
+    if (willSuspend) {
+      const ok = window.confirm(
+        isAr
+          ? `هل تريد تعليق حساب « ${u.displayName} » وإلغاء جلساته النشطة؟`
+          : `Suspendre le compte de « ${u.displayName} » et révoquer ses sessions actives ?`,
+      );
+      if (!ok) return;
+    }
+    try {
+      await adminApi.updateUser(u.id, { isActive: !willSuspend });
+      showToast(
+        !willSuspend
           ? isAr
             ? 'تم إعادة تفعيل الحساب'
             : `Compte de ${u.displayName} réactivé.`
@@ -445,6 +605,19 @@ export default function App() {
   };
 
   const handleDeleteUser = async (u: any) => {
+    if (
+      currentAdmin?.email &&
+      u.email &&
+      currentAdmin.email.toLowerCase() === String(u.email).toLowerCase()
+    ) {
+      showToast(
+        isAr
+          ? 'لا يمكنك حذف حساب المدير الحالي.'
+          : 'Vous ne pouvez pas supprimer votre propre compte administrateur.',
+        'err',
+      );
+      return;
+    }
     const ok = window.confirm(
       isAr
         ? `هل تريد حذف المستخدم « ${u.displayName} » وكل إعلاناته نهائياً؟`
@@ -566,222 +739,30 @@ export default function App() {
   // ==================== LOGIN SCREEN ====================
   if (!token) {
     return (
-      <div
-        dir={isAr ? 'rtl' : 'ltr'}
-        className={`min-h-screen flex items-center justify-center p-6 transition-colors ${
-          dark ? 'bg-[#12100E] text-[#FAF5F0]' : 'bg-[#FAF5F0] text-[#181512]'
-        }`}
-      >
-        <div
-          className={`w-full max-w-md rounded-3xl p-8 shadow-2xl border ${
-            dark ? 'bg-[#1E1A17] border-white/10' : 'bg-white border-black/5'
-          }`}
-        >
-          <div className="flex items-center justify-between mb-6">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-3xl font-extrabold tracking-tight">
-                  trocly<span className="text-[#EB764E]">.</span>
-                </span>
-                <span className="text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-[#EB764E]/15 text-[#EB764E]">
-                  Admin Web
-                </span>
-              </div>
-              <p className="text-sm opacity-70 mt-1">
-                {isAr
-                  ? 'لوحة التحكم ومراجعة الإعلانات وإدارة الأعضاء'
-                  : 'Back-office, validation avant publication & gestion membres'}
-              </p>
-            </div>
-            <div className="flex gap-1.5">
-              <button
-                onClick={() => setLang(isAr ? 'fr' : 'ar')}
-                className="p-2 rounded-xl border border-black/10 hover:bg-[#EB764E]/10"
-                title="Langue"
-              >
-                <Globe className="w-4 h-4" />
-              </button>
-              <button
-                onClick={() => setDark(!dark)}
-                className="p-2 rounded-xl border border-black/10 hover:bg-[#EB764E]/10"
-                title="Thème"
-              >
-                {dark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-              </button>
-            </div>
-          </div>
-
-          <div className="mb-5">
-            <label className="text-xs font-semibold opacity-70 block mb-1.5">
-              {isAr ? 'خادم API' : 'Serveur API cible'}
-            </label>
-            <div className="flex gap-2 mb-2">
-              <button
-                type="button"
-                onClick={() => setApiUrlState(LIVE_API_URL)}
-                className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-semibold border transition ${
-                  apiUrl === LIVE_API_URL
-                    ? 'bg-[#EB764E] text-white border-[#EB764E]'
-                    : 'border-black/10 opacity-75'
-                }`}
-              >
-                Cloud Railway
-              </button>
-              <button
-                type="button"
-                onClick={() => setApiUrlState(LOCAL_API_URL)}
-                className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-semibold border transition ${
-                  apiUrl === LOCAL_API_URL
-                    ? 'bg-[#EB764E] text-white border-[#EB764E]'
-                    : 'border-black/10 opacity-75'
-                }`}
-              >
-                Localhost:3000
-              </button>
-            </div>
-            <input
-              value={apiUrl}
-              onChange={(e) => setApiUrlState(e.target.value)}
-              className={`w-full px-3.5 py-2 rounded-xl text-xs border outline-none ${
-                dark
-                  ? 'bg-black/30 border-white/10 text-white'
-                  : 'bg-[#FAF5F0] border-black/10'
-              }`}
-            />
-          </div>
-
-          <div className="flex rounded-xl p-1 bg-black/5 mb-5">
-            <button
-              type="button"
-              onClick={() => setLoginMode('admin')}
-              className={`flex-1 py-2 text-xs font-bold rounded-lg transition ${
-                loginMode === 'admin'
-                  ? 'bg-white text-[#181512] shadow-sm'
-                  : 'opacity-70'
-              }`}
-            >
-              {isAr ? 'بريد المدير' : 'Compte Admin'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setLoginMode('otp')}
-              className={`flex-1 py-2 text-xs font-bold rounded-lg transition ${
-                loginMode === 'otp'
-                  ? 'bg-white text-[#181512] shadow-sm'
-                  : 'opacity-70'
-              }`}
-            >
-              WhatsApp OTP
-            </button>
-          </div>
-
-          {loginMode === 'admin' ? (
-            <form onSubmit={handleAdminLogin} className="space-y-4">
-              <div>
-                <label className="text-xs font-semibold opacity-75 block mb-1">
-                  {isAr ? 'البريد الإلكتروني' : 'E-mail administrateur'}
-                </label>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="admin@trocly.ma"
-                  autoComplete="username"
-                  required
-                  className={`w-full px-4 py-2.5 rounded-xl text-sm border outline-none focus:border-[#EB764E] ${
-                    dark ? 'bg-black/30 border-white/10' : 'bg-[#FAF5F0] border-black/10'
-                  }`}
-                />
-              </div>
-              <div>
-                <label className="text-xs font-semibold opacity-75 block mb-1">
-                  {isAr ? 'كلمة المرور' : 'Mot de passe'}
-                </label>
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  autoComplete="current-password"
-                  required
-                  className={`w-full px-4 py-2.5 rounded-xl text-sm border outline-none focus:border-[#EB764E] ${
-                    dark ? 'bg-black/30 border-white/10' : 'bg-[#FAF5F0] border-black/10'
-                  }`}
-                />
-              </div>
-              {authError && (
-                <div className="p-3 rounded-xl bg-red-500/10 text-red-500 text-xs font-medium">
-                  {authError}
-                </div>
-              )}
-              <button
-                type="submit"
-                disabled={authLoading}
-                className="w-full py-3 rounded-2xl bg-[#EB764E] hover:bg-[#d9653e] text-white font-bold text-sm shadow-lg shadow-[#EB764E]/25 transition disabled:opacity-60"
-              >
-                {authLoading
-                  ? isAr
-                    ? 'جارٍ الاتصال...'
-                    : 'Connexion...'
-                  : isAr
-                    ? 'دخول إلى لوحة الإدارة'
-                    : 'Accéder au panneau Admin'}
-              </button>
-            </form>
-          ) : (
-            <form onSubmit={handleOtpSubmit} className="space-y-4">
-              <div>
-                <label className="text-xs font-semibold opacity-75 block mb-1">
-                  {isAr ? 'رقم واتساب المغربي' : 'Numéro WhatsApp (+212)'}
-                </label>
-                <input
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="06XXXXXXXX"
-                  required
-                  className={`w-full px-4 py-2.5 rounded-xl text-sm border outline-none ${
-                    dark ? 'bg-black/30 border-white/10' : 'bg-[#FAF5F0] border-black/10'
-                  }`}
-                />
-              </div>
-              {otpSent && (
-                <div>
-                  <label className="text-xs font-semibold opacity-75 block mb-1">
-                    {isAr ? 'رمز التحقق (6 أرقام)' : 'Code OTP (6 chiffres)'}
-                  </label>
-                  <input
-                    value={otpCode}
-                    onChange={(e) => setOtpCode(e.target.value)}
-                    placeholder="123456"
-                    required
-                    className={`w-full px-4 py-2.5 rounded-xl text-sm border outline-none ${
-                      dark ? 'bg-black/30 border-white/10' : 'bg-[#FAF5F0] border-black/10'
-                    }`}
-                  />
-                </div>
-              )}
-              {authError && (
-                <div className="p-3 rounded-xl bg-red-500/10 text-red-500 text-xs font-medium">
-                  {authError}
-                </div>
-              )}
-              <button
-                type="submit"
-                disabled={authLoading}
-                className="w-full py-3 rounded-2xl bg-[#EB764E] hover:bg-[#d9653e] text-white font-bold text-sm shadow-lg shadow-[#EB764E]/25 transition"
-              >
-                {otpSent
-                  ? isAr
-                    ? 'تأكيد الرمز'
-                    : 'Valider le code OTP'
-                  : isAr
-                    ? 'إرسال رمز واتساب'
-                    : 'Envoyer le code WhatsApp'}
-              </button>
-            </form>
-          )}
-        </div>
-      </div>
+      <LoginView
+        isAr={isAr}
+        dark={dark}
+        setDark={setDark}
+        setLang={setLang}
+        canSwitchApi={canSwitchApi}
+        apiUrl={apiUrl}
+        setApiUrlState={setApiUrlState}
+        loginMode={loginMode}
+        setLoginMode={setLoginMode}
+        email={email}
+        setEmail={setEmail}
+        password={password}
+        setPassword={setPassword}
+        phone={phone}
+        setPhone={setPhone}
+        otpSent={otpSent}
+        otpCode={otpCode}
+        setOtpCode={setOtpCode}
+        authLoading={authLoading}
+        authError={authError}
+        onAdminLogin={handleAdminLogin}
+        onOtpSubmit={handleOtpSubmit}
+      />
     );
   }
   // ==================== AUTHENTICATED DASHBOARD ====================
@@ -838,7 +819,9 @@ export default function App() {
       {/* Toast Notification */}
       {toast && (
         <div
-          className={`fixed bottom-5 right-5 z-50 px-5 py-3 rounded-2xl shadow-xl text-sm font-semibold text-white flex items-center gap-2 ${
+          role="status"
+          aria-live="polite"
+          className={`fixed bottom-5 end-5 z-50 px-5 py-3 rounded-2xl shadow-xl text-sm font-semibold text-white flex items-center gap-2 ${
             toast.type === 'err' ? 'bg-red-600' : 'bg-[#181512]'
           }`}
         >
@@ -847,26 +830,57 @@ export default function App() {
         </div>
       )}
 
+      {/* Mobile Drawer Backdrop */}
+      {mobileMenuOpen && (
+        <div
+          onClick={() => setMobileMenuOpen(false)}
+          className="fixed inset-0 z-30 bg-black/50 backdrop-blur-[1px] lg:hidden"
+          aria-hidden="true"
+        />
+      )}
+
       {/* Sidebar */}
-      <aside className="w-64 shrink-0 bg-[#181512] text-[#FAF5F0] flex flex-col justify-between p-5 border-r border-white/5">
+      <aside
+        className={`fixed inset-y-0 start-0 z-40 w-64 shrink-0 bg-[#181512] text-[#FAF5F0] flex flex-col justify-between p-5 border-e border-white/5 transform transition-transform duration-200 lg:static lg:translate-x-0 ${
+          mobileMenuOpen
+            ? 'translate-x-0'
+            : isAr
+              ? 'translate-x-full'
+              : '-translate-x-full'
+        }`}
+      >
         <div>
           <div className="flex items-center justify-between px-2 mb-8">
             <span className="text-2xl font-extrabold tracking-tight">
               trocly<span className="text-[#EB764E]">.</span>
             </span>
-            <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#EB764E]/20 text-[#EB764E]">
-              ADMIN
-            </span>
+            <div className="flex items-center gap-1.5">
+              <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#EB764E]/20 text-[#EB764E]">
+                ADMIN
+              </span>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                aria-label={isAr ? 'إغلاق القائمة' : 'Fermer le menu'}
+                className="lg:hidden p-1.5 rounded-lg text-white/70 hover:bg-white/10"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
           </div>
 
-          <nav className="space-y-1.5">
+          <nav className="space-y-1.5" aria-label={isAr ? 'القائمة الرئيسية' : 'Navigation principale'}>
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.key;
               return (
                 <button
                   key={item.key}
-                  onClick={() => setActiveTab(item.key)}
+                  onClick={() => {
+                    setActiveTab(item.key);
+                    setMobileMenuOpen(false);
+                  }}
+                  aria-current={active ? 'page' : undefined}
                   className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-sm font-semibold transition ${
                     active
                       ? 'bg-[#EB764E] text-white shadow-lg shadow-[#EB764E]/25'
@@ -897,9 +911,24 @@ export default function App() {
         </div>
 
         <div className="space-y-3 pt-4 border-t border-white/10">
-          <div className="px-3 py-2 rounded-2xl bg-white/5 text-[11px] text-white/60 truncate">
-            <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 mr-1.5" />
-            {getApiBase().replace(/^https?:\/\//, '')}
+          {currentAdmin && (currentAdmin.name || currentAdmin.email) && (
+            <div className="px-3 py-2 rounded-2xl bg-white/5 text-[11px]">
+              <p className="font-bold text-white/90 truncate">
+                {currentAdmin.name || 'Administrateur'}
+              </p>
+              {currentAdmin.email && (
+                <p className="text-white/55 truncate">{currentAdmin.email}</p>
+              )}
+            </div>
+          )}
+          <div className="px-3 py-2 rounded-2xl bg-white/5 text-[11px] text-white/60 truncate flex items-center gap-1.5">
+            <span
+              className={`inline-block w-2 h-2 rounded-full shrink-0 ${
+                health ? 'bg-emerald-400' : 'bg-amber-400'
+              }`}
+              title={health ? 'API en ligne' : 'API indisponible'}
+            />
+            <span className="truncate">{getApiBase().replace(/^https?:\/\//, '')}</span>
           </div>
           <button
             onClick={handleLogout}
@@ -912,19 +941,29 @@ export default function App() {
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 p-6 md:p-8 overflow-y-auto">
+      <main className="flex-1 min-w-0 p-4 sm:p-6 md:p-8 overflow-y-auto">
         <ErrorBoundary isAr={isAr} onReset={() => loadAll()}>
         {/* Top Bar */}
         <header className="flex flex-wrap items-center justify-between gap-4 mb-7">
-          <div>
-            <h1 className="text-2xl font-extrabold tracking-tight">
-              {navItems.find((n) => n.key === activeTab)?.label}
-            </h1>
-            <p className="text-xs opacity-65 mt-0.5">
-              {isAr
-                ? 'الإشراف المباشر على منصة تروكلي المغرب (مقايضة 100% مجانية)'
-                : 'Supervision en temps réel · Trocly Maroc (100 % troc, modération active)'}
-            </p>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label={isAr ? 'فتح القائمة' : 'Ouvrir le menu'}
+              className={`lg:hidden p-2.5 rounded-2xl border ${cardBg}`}
+            >
+              <Menu className="w-4 h-4" />
+            </button>
+            <div>
+              <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight">
+                {navItems.find((n) => n.key === activeTab)?.label}
+              </h1>
+              <p className="text-xs opacity-65 mt-0.5">
+                {isAr
+                  ? 'الإشراف المباشر على منصة تروكلي المغرب (مقايضة 100% مجانية)'
+                  : 'Supervision en temps réel · Trocly Maroc (100 % troc, modération active)'}
+              </p>
+            </div>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -937,7 +976,8 @@ export default function App() {
             <button
               onClick={() => setDark(!dark)}
               className={`p-2.5 rounded-2xl border ${cardBg}`}
-              title="Mode sombre / clair"
+              title={isAr ? 'الوضع الليلي / النهاري' : 'Mode sombre / clair'}
+              aria-label={isAr ? 'تبديل الوضع الليلي' : 'Basculer le mode sombre'}
             >
               {dark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
@@ -951,6 +991,25 @@ export default function App() {
             </button>
           </div>
         </header>
+
+        {/* Visible Error Banner when API load fails */}
+        {loadError && (
+          <div
+            role="alert"
+            className="mb-6 p-4 rounded-2xl bg-red-500/15 border border-red-500/30 flex flex-wrap items-center justify-between gap-3"
+          >
+            <div className="flex items-center gap-3">
+              <AlertTriangle className="w-5 h-5 text-red-500 shrink-0" />
+              <p className="text-sm font-semibold text-red-500">{loadError}</p>
+            </div>
+            <button
+              onClick={loadAll}
+              className="px-4 py-2 rounded-xl bg-red-600 text-white font-bold text-xs hover:bg-red-500 transition"
+            >
+              {isAr ? 'إعادة المحاولة' : 'Réessayer'}
+            </button>
+          </div>
+        )}
 
         {/* Pending Listings Alert Banner */}
         {pendingListings.length > 0 && activeTab !== 'pending' && (
@@ -982,7 +1041,7 @@ export default function App() {
         {/* ==================== TAB: OVERVIEW ==================== */}
         {activeTab === 'overview' && (
           <ErrorBoundary isAr={isAr} onReset={() => loadAll()}>
-            <Suspense fallback={<div className="p-8 text-center text-sm opacity-60">Loading…</div>}>
+            <Suspense fallback={<div className="p-8 text-center text-sm opacity-60">{isAr ? 'جارٍ التحميل...' : 'Chargement…'}</div>}>
               <OverviewTab
                 dashboard={dashboard}
                 pendingListings={pendingListings}
@@ -1001,10 +1060,11 @@ export default function App() {
 
         {['pending', 'listings', 'users', 'reports'].includes(activeTab) && (
           <ErrorBoundary isAr={isAr} onReset={() => loadAll()}>
-            <Suspense fallback={<div className="p-8 text-center text-sm opacity-60">Loading?</div>}>
+            <Suspense fallback={<div className="p-8 text-center text-sm opacity-60">{isAr ? 'جارٍ التحميل...' : 'Chargement…'}</div>}>
               <DataManagementTabs
                 activeTab={activeTab as 'pending' | 'listings' | 'users' | 'reports'}
                 isAr={isAr}
+                loading={loading}
                 cardBg={cardBg}
                 pendingListings={pendingListings}
                 categoryArabic={CAT_AR}
@@ -1111,313 +1171,29 @@ export default function App() {
         </ErrorBoundary>
       </main>
 
-      {/* ==================== MODAL: INSPECT LISTING ==================== */}
-      {inspectListing && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className={`w-full max-w-2xl rounded-3xl p-6 border max-h-[90vh] overflow-y-auto ${cardBg}`}>
-            <div className="flex items-start justify-between gap-4 mb-4">
-              <div>
-                <div className="flex items-center gap-2 mb-1">
-                  {statusBadge(inspectListing.status)}
-                  <span className="text-xs opacity-60">
-                    {new Date(inspectListing.createdAt).toLocaleString()}
-                  </span>
-                </div>
-                <h2 className="text-xl font-extrabold">{inspectListing.title}</h2>
-                {inspectListing.titleAr && (
-                  <p className="text-sm text-[#EB764E] font-bold mt-0.5" dir="rtl">
-                    {inspectListing.titleAr}
-                  </p>
-                )}
-              </div>
-              <button
-                onClick={() => setInspectListing(null)}
-                className="p-2 rounded-xl bg-black/5 hover:bg-black/10"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {inspectListing.photos?.length > 0 && (
-              <div className="grid grid-cols-3 gap-2 mb-4">
-                {inspectListing.photos.map((p: string, i: number) => (
-                  <img
-                    key={i}
-                    src={resolvePhotoUrl(p)}
-                    alt=""
-                    className="w-full h-36 object-cover rounded-2xl border border-black/5"
-                  />
-                ))}
-              </div>
-            )}
-
-            <div className="space-y-3 text-xs">
-              <div className="flex flex-wrap gap-2">
-                <span className="px-3 py-1 rounded-xl bg-[#EB764E]/15 text-[#EB764E] font-bold">
-                  {inspectListing.category}
-                </span>
-                <span className="px-3 py-1 rounded-xl bg-black/5 font-bold">
-                  {inspectListing.city}
-                </span>
-                <span className="px-3 py-1 rounded-xl bg-black/5 font-bold">
-                  État : {inspectListing.condition}
-                </span>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-black/[0.03]">
-                <p className="font-bold opacity-60 mb-1">Description (FR)</p>
-                <p className="leading-relaxed">
-                  {inspectListing.description || 'Aucune description.'}
-                </p>
-                {inspectListing.descriptionAr && (
-                  <div className="mt-3 pt-3 border-t border-black/5" dir="rtl">
-                    <p className="font-bold opacity-60 mb-1">الوصف (AR)</p>
-                    <p className="leading-relaxed">{inspectListing.descriptionAr}</p>
-                  </div>
-                )}
-              </div>
-
-              <div className="p-4 rounded-2xl bg-black/[0.03]">
-                <p className="font-bold opacity-60 mb-1">Propriétaire</p>
-                <p className="font-bold">{inspectListing.ownerName}</p>
-                <p className="opacity-70">
-                  {inspectListing.ownerPhone} {inspectListing.ownerEmail ? `· ${inspectListing.ownerEmail}` : ''}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap gap-2 mt-6 pt-4 border-t border-black/10">
-              {inspectListing.status !== 'active' && (
-                <button
-                  onClick={() => handleApproveListing(inspectListing.id)}
-                  className="flex-1 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5"
-                >
-                  <Check className="w-4 h-4" />
-                  {isAr ? 'موافقة ونشر' : 'Approuver & Publier'}
-                </button>
-              )}
-              <button
-                onClick={() => {
-                  setRejectModalListing(inspectListing);
-                  setRejectReason('');
-                }}
-                className="py-2.5 px-4 rounded-xl bg-amber-500/15 text-amber-700 text-xs font-bold"
-              >
-                {isAr ? 'رفض مع سبب' : 'Refuser avec motif'}
-              </button>
-              <button
-                onClick={() => handleDeleteListing(inspectListing)}
-                className="py-2.5 px-4 rounded-xl bg-red-600 text-white text-xs font-bold flex items-center gap-1.5"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                {isAr ? 'حذف' : 'Supprimer'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ==================== MODAL: REJECT REASON ==================== */}
-      {rejectModalListing && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <form onSubmit={handleConfirmReject} className={`w-full max-w-md rounded-3xl p-6 border ${cardBg}`}>
-            <h3 className="font-extrabold text-base mb-1">
-              {isAr ? 'رفض الإعلان' : "Refuser l'annonce"}
-            </h3>
-            <p className="text-xs opacity-65 mb-4">{rejectModalListing.title}</p>
-            <textarea
-              value={rejectReason}
-              onChange={(e) => setRejectReason(e.target.value)}
-              rows={3}
-              placeholder={
-                isAr
-                  ? 'اكتب سبب الرفض (صور غير واضحة، محتوى مخالف...)'
-                  : 'Motif du refus (photos floues, objet interdit, doublon...)'
-              }
-              className={`w-full p-3 rounded-2xl border text-xs outline-none ${
-                dark ? 'bg-black/30 border-white/10' : 'bg-[#FAF5F0] border-black/10'
-              }`}
-            />
-            <div className="flex justify-end gap-2 mt-4">
-              <button
-                type="button"
-                onClick={() => setRejectModalListing(null)}
-                className="px-4 py-2 rounded-xl bg-black/5 text-xs font-bold"
-              >
-                {isAr ? 'إلغاء' : 'Annuler'}
-              </button>
-              <button
-                type="submit"
-                className="px-4 py-2 rounded-xl bg-red-600 text-white text-xs font-bold"
-              >
-                {isAr ? 'تأكيد الرفض' : 'Confirmer le refus'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* ==================== MODAL: CREATE / EDIT USER ==================== */}
-      {userModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <form
-            onSubmit={handleSaveUser}
-            className={`w-full max-w-lg rounded-3xl p-6 border space-y-4 ${cardBg}`}
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="font-extrabold text-base">
-                {editingUser
-                  ? isAr ? 'تعديل المستخدم' : "Modifier l'utilisateur"
-                  : isAr ? 'إضافة مستخدم جديد' : 'Ajouter un nouvel utilisateur'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setUserModalOpen(false)}
-                className="p-2 rounded-xl bg-black/5"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="text-[11px] font-bold opacity-70 block mb-1">
-                  {isAr ? 'الاسم الكامل *' : 'Nom complet *'}
-                </label>
-                <input
-                  required
-                  value={userForm.displayName}
-                  onChange={(e) => setUserForm({ ...userForm, displayName: e.target.value })}
-                  className={`w-full px-3.5 py-2.5 rounded-xl border text-xs outline-none ${
-                    dark ? 'bg-black/30 border-white/10' : 'bg-[#FAF5F0] border-black/10'
-                  }`}
-                />
-              </div>
-              <div>
-                <label className="text-[11px] font-bold opacity-70 block mb-1">
-                  {isAr ? 'رقم واتساب *' : 'WhatsApp (+212) *'}
-                </label>
-                <input
-                  required
-                  placeholder="0612345678"
-                  value={userForm.whatsappNumber}
-                  onChange={(e) => setUserForm({ ...userForm, whatsappNumber: e.target.value })}
-                  className={`w-full px-3.5 py-2.5 rounded-xl border text-xs outline-none ${
-                    dark ? 'bg-black/30 border-white/10' : 'bg-[#FAF5F0] border-black/10'
-                  }`}
-                />
-              </div>
-              <div>
-                <label className="text-[11px] font-bold opacity-70 block mb-1">
-                  {isAr ? 'البريد الإلكتروني' : 'Adresse e-mail'}
-                </label>
-                <input
-                  type="email"
-                  placeholder="membre@trocly.ma"
-                  value={userForm.email}
-                  onChange={(e) => setUserForm({ ...userForm, email: e.target.value })}
-                  className={`w-full px-3.5 py-2.5 rounded-xl border text-xs outline-none ${
-                    dark ? 'bg-black/30 border-white/10' : 'bg-[#FAF5F0] border-black/10'
-                  }`}
-                />
-              </div>
-              <div>
-                <label className="text-[11px] font-bold opacity-70 block mb-1">
-                  {editingUser
-                    ? isAr ? 'كلمة مرور جديدة (اختياري)' : 'Nouveau mot de passe (optionnel)'
-                    : isAr ? 'كلمة المرور (6 أحرف+)' : 'Mot de passe (6 car. min)'}
-                </label>
-                <input
-                  type="password"
-                  placeholder="••••••••"
-                  value={userForm.password}
-                  onChange={(e) => setUserForm({ ...userForm, password: e.target.value })}
-                  className={`w-full px-3.5 py-2.5 rounded-xl border text-xs outline-none ${
-                    dark ? 'bg-black/30 border-white/10' : 'bg-[#FAF5F0] border-black/10'
-                  }`}
-                />
-              </div>
-              <div>
-                <label className="text-[11px] font-bold opacity-70 block mb-1">
-                  {isAr ? 'المدينة' : 'Ville'}
-                </label>
-                <select
-                  value={userForm.cityId}
-                  onChange={(e) => setUserForm({ ...userForm, cityId: Number(e.target.value) })}
-                  className={`w-full px-3.5 py-2.5 rounded-xl border text-xs outline-none ${
-                    dark ? 'bg-black/30 border-white/10' : 'bg-[#FAF5F0] border-black/10'
-                  }`}
-                >
-                  {MOROCCAN_CITIES.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {isAr ? c.ar : c.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="text-[11px] font-bold opacity-70 block mb-1">
-                  {isAr ? 'الدور' : 'Rôle'}
-                </label>
-                <select
-                  value={userForm.role}
-                  onChange={(e) => setUserForm({ ...userForm, role: e.target.value })}
-                  className={`w-full px-3.5 py-2.5 rounded-xl border text-xs outline-none ${
-                    dark ? 'bg-black/30 border-white/10' : 'bg-[#FAF5F0] border-black/10'
-                  }`}
-                >
-                  <option value="user">{isAr ? 'عضو عادي' : 'Membre standard'}</option>
-                  <option value="admin">{isAr ? 'مدير (Admin)' : 'Administrateur'}</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap gap-5 pt-1">
-              <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={userForm.whatsappVerified}
-                  onChange={(e) => setUserForm({ ...userForm, whatsappVerified: e.target.checked })}
-                  className="accent-[#EB764E]"
-                />
-                {isAr ? 'واتساب موثق (بدون OTP)' : 'WhatsApp vérifié (connexion directe)'}
-              </label>
-              {editingUser && (
-                <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={userForm.isActive}
-                    onChange={(e) => setUserForm({ ...userForm, isActive: e.target.checked })}
-                    className="accent-[#EB764E]"
-                  />
-                  {isAr ? 'الحساب نشط' : 'Compte actif'}
-                </label>
-              )}
-            </div>
-
-            <div className="flex justify-end gap-2 pt-3 border-t border-black/10">
-              <button
-                type="button"
-                onClick={() => setUserModalOpen(false)}
-                className="px-4 py-2.5 rounded-xl bg-black/5 text-xs font-bold"
-              >
-                {isAr ? 'إلغاء' : 'Annuler'}
-              </button>
-              <button
-                type="submit"
-                disabled={userSaving}
-                className="px-5 py-2.5 rounded-xl bg-[#EB764E] hover:bg-[#d9653e] text-white text-xs font-bold disabled:opacity-60"
-              >
-                {userSaving
-                  ? '...'
-                  : editingUser
-                    ? isAr ? 'حفظ التغييرات' : 'Enregistrer'
-                    : isAr ? 'إنشاء المستخدم' : 'Créer le compte'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+      <AdminModals
+        isAr={isAr}
+        dark={dark}
+        cardBg={cardBg}
+        inspectListing={inspectListing}
+        setInspectListing={setInspectListing}
+        rejectModalListing={rejectModalListing}
+        setRejectModalListing={setRejectModalListing}
+        rejectReason={rejectReason}
+        setRejectReason={setRejectReason}
+        userModalOpen={userModalOpen}
+        setUserModalOpen={setUserModalOpen}
+        editingUser={editingUser}
+        userForm={userForm}
+        setUserForm={setUserForm}
+        userSaving={userSaving}
+        statusBadge={statusBadge}
+        resolvePhotoUrl={resolvePhotoUrl}
+        handleApproveListing={handleApproveListing}
+        handleDeleteListing={handleDeleteListing}
+        handleConfirmReject={handleConfirmReject}
+        handleSaveUser={handleSaveUser}
+      />
     </div>
   );
 }

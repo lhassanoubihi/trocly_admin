@@ -50,16 +50,16 @@ export const AuditLogsTab: React.FC<AuditLogsTabProps> = ({
 
       <div className={`rounded-3xl border overflow-hidden ${cardBg}`}>
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-black/5 bg-black/[0.02] text-[11px] uppercase opacity-65">
+          <table className="w-full text-start text-xs">
+            <thead className="border-b border-current/10 bg-current/[0.03] text-[11px] uppercase opacity-65">
               <tr>
-                <th className="p-4">{isAr ? 'التاريخ' : 'Date'}</th>
-                <th className="p-4">{isAr ? 'المدير' : 'Acteur'}</th>
-                <th className="p-4">{isAr ? 'العملية' : 'Action'}</th>
-                <th className="p-4">{isAr ? 'التفاصيل' : 'Détails'}</th>
+                <th className="p-4 text-start">{isAr ? 'التاريخ' : 'Date'}</th>
+                <th className="p-4 text-start">{isAr ? 'المدير' : 'Acteur'}</th>
+                <th className="p-4 text-start">{isAr ? 'العملية' : 'Action'}</th>
+                <th className="p-4 text-start">{isAr ? 'التفاصيل' : 'Détails'}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-black/5">
+            <tbody className="divide-y divide-current/10">
               {auditLogs.length === 0 ? (
                 <tr>
                   <td colSpan={4} className="p-10 text-center opacity-60">

@@ -24,6 +24,7 @@ type DataManagementTabKey = 'pending' | 'listings' | 'users' | 'reports';
 interface DataManagementTabsProps {
   activeTab: DataManagementTabKey;
   isAr: boolean;
+  loading?: boolean;
   cardBg: string;
   pendingListings: any[];
   categoryArabic: Record<string, string>;
@@ -60,6 +61,7 @@ export const DataManagementTabs = (props: DataManagementTabsProps) => {
   const {
     activeTab,
     isAr,
+    loading = false,
     cardBg,
     pendingListings,
     categoryArabic: CAT_AR,
@@ -107,7 +109,13 @@ export const DataManagementTabs = (props: DataManagementTabsProps) => {
               </span>
             </div>
 
-            {pendingListings.length === 0 ? (
+            {loading && pendingListings.length === 0 ? (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                {[0, 1].map((idx) => (
+                  <div key={idx} className={`rounded-3xl p-5 border animate-pulse h-44 ${cardBg}`} />
+                ))}
+              </div>
+            ) : pendingListings.length === 0 ? (
               <div className={`rounded-3xl p-14 border text-center ${cardBg}`}>
                 <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto mb-3" />
                 <h3 className="font-bold text-base">
@@ -124,11 +132,12 @@ export const DataManagementTabs = (props: DataManagementTabsProps) => {
                 {pendingListings.map((item) => (
                   <div key={item.id} className={`rounded-3xl p-5 border flex flex-col justify-between gap-4 ${cardBg}`}>
                     <div className="flex gap-4">
-                      <div className="w-28 h-28 rounded-2xl overflow-hidden bg-black/5 shrink-0">
+                      <div className="w-28 h-28 rounded-2xl overflow-hidden bg-current/[0.06] shrink-0">
                         {item.photos?.[0] ? (
                           <img
                             src={resolvePhotoUrl(item.photos[0])}
                             alt={item.title}
+                            referrerPolicy="no-referrer"
                             className="w-full h-full object-cover"
                           />
                         ) : (
@@ -160,17 +169,17 @@ export const DataManagementTabs = (props: DataManagementTabsProps) => {
                           <span className="px-2 py-0.5 rounded-lg bg-[#EB764E]/15 text-[#EB764E]">
                             {isAr ? CAT_AR[item.category] || item.category : item.category}
                           </span>
-                          <span className="px-2 py-0.5 rounded-lg bg-black/5">
+                          <span className="px-2 py-0.5 rounded-lg bg-current/[0.06]">
                             {isAr ? CITY_AR[item.city] || item.city : item.city}
                           </span>
-                          <span className="px-2 py-0.5 rounded-lg bg-black/5">
+                          <span className="px-2 py-0.5 rounded-lg bg-current/[0.06]">
                             {item.ownerName} ({item.ownerPhone})
                           </span>
                         </div>
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-black/5">
+                    <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-current/10">
                       <button
                         onClick={() => handleApproveListing(item.id)}
                         className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5"
@@ -183,15 +192,16 @@ export const DataManagementTabs = (props: DataManagementTabsProps) => {
                           setRejectModalListing(item);
                           setRejectReason('');
                         }}
-                        className="py-2.5 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 text-xs font-bold flex items-center gap-1.5"
+                        className="py-2.5 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-400 text-xs font-bold flex items-center gap-1.5"
                       >
                         <X className="w-4 h-4" />
                         {isAr ? 'رفض' : 'Refuser'}
                       </button>
                       <button
                         onClick={() => setInspectListing(item)}
-                        className="p-2.5 rounded-xl bg-black/5 hover:bg-black/10"
+                        className="p-2.5 rounded-xl bg-current/[0.06] hover:bg-current/[0.12]"
                         title={isAr ? 'فحص كامل' : 'Examiner en détail'}
+                        aria-label={isAr ? 'فحص الإعلان' : 'Examiner en détail'}
                       >
                         <Eye className="w-4 h-4" />
                       </button>
@@ -199,6 +209,7 @@ export const DataManagementTabs = (props: DataManagementTabsProps) => {
                         onClick={() => handleDeleteListing(item)}
                         className="p-2.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-500"
                         title={isAr ? 'حذف نهائي' : 'Supprimer définitivement'}
+                        aria-label={isAr ? 'حذف نهائي' : 'Supprimer définitivement'}
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -285,26 +296,41 @@ export const DataManagementTabs = (props: DataManagementTabsProps) => {
 
             <div className={`rounded-3xl border overflow-hidden ${cardBg}`}>
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-black/5 bg-black/[0.02] text-[11px] uppercase opacity-65">
+                <table className="w-full text-start text-xs">
+                  <thead className="border-b border-current/10 bg-current/[0.03] text-[11px] uppercase opacity-65">
                     <tr>
-                      <th className="p-4">{isAr ? 'الإعلان' : 'Annonce'}</th>
-                      <th className="p-4">{isAr ? 'الفئة / المدينة' : 'Catégorie / Ville'}</th>
-                      <th className="p-4">{isAr ? 'المالك' : 'Propriétaire'}</th>
-                      <th className="p-4">{isAr ? 'الحالة' : 'Statut'}</th>
-                      <th className="p-4 text-right">{isAr ? 'إجراءات' : 'Actions'}</th>
+                      <th className="p-4 text-start">{isAr ? 'الإعلان' : 'Annonce'}</th>
+                      <th className="p-4 text-start">{isAr ? 'الفئة / المدينة' : 'Catégorie / Ville'}</th>
+                      <th className="p-4 text-start">{isAr ? 'المالك' : 'Propriétaire'}</th>
+                      <th className="p-4 text-start">{isAr ? 'الحالة' : 'Statut'}</th>
+                      <th className="p-4 text-end">{isAr ? 'إجراءات' : 'Actions'}</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-black/5">
-                    {filteredListings.map((l) => (
-                      <tr key={l.id} className="hover:bg-black/[0.02]">
+                  <tbody className="divide-y divide-current/10">
+                    {loading && filteredListings.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="p-8 text-center opacity-60 animate-pulse">
+                          {isAr ? 'جارٍ تحميل الإعلانات...' : 'Chargement des annonces…'}
+                        </td>
+                      </tr>
+                    ) : filteredListings.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="p-10 text-center opacity-60">
+                          {isAr
+                            ? 'لا توجد إعلانات مطابقة لبحثك.'
+                            : 'Aucune annonce ne correspond à vos filtres.'}
+                        </td>
+                      </tr>
+                    ) : filteredListings.map((l) => (
+                      <tr key={l.id} className="hover:bg-current/[0.03]">
                         <td className="p-4">
                           <div className="flex items-center gap-3">
-                            <div className="w-11 h-11 rounded-xl overflow-hidden bg-black/5 shrink-0">
+                            <div className="w-11 h-11 rounded-xl overflow-hidden bg-current/[0.06] shrink-0">
                               {l.photos?.[0] ? (
                                 <img
                                   src={resolvePhotoUrl(l.photos[0])}
                                   alt={l.title}
+                                  referrerPolicy="no-referrer"
                                   className="w-full h-full object-cover"
                                 />
                               ) : (
@@ -342,16 +368,18 @@ export const DataManagementTabs = (props: DataManagementTabsProps) => {
                           <div className="flex items-center justify-end gap-1.5">
                             <button
                               onClick={() => setInspectListing(l)}
-                              className="p-2 rounded-xl bg-black/5 hover:bg-black/10"
+                              className="p-2 rounded-xl bg-current/[0.06] hover:bg-current/[0.12]"
                               title={isAr ? 'فحص' : 'Inspecter'}
+                              aria-label={isAr ? 'فحص الإعلان' : "Inspecter l'annonce"}
                             >
                               <Eye className="w-3.5 h-3.5" />
                             </button>
-                            {l.status !== 'active' && (
+                            {l.status !== 'active' && l.status !== 'exchanged' && (
                               <button
                                 onClick={() => handleApproveListing(l.id)}
                                 className="p-2 rounded-xl bg-emerald-500/15 text-emerald-600 hover:bg-emerald-500/25"
                                 title={isAr ? 'نشر' : 'Approuver / Publier'}
+                                aria-label={isAr ? 'نشر الإعلان' : 'Approuver et publier'}
                               >
                                 <Check className="w-3.5 h-3.5" />
                               </button>
@@ -361,6 +389,7 @@ export const DataManagementTabs = (props: DataManagementTabsProps) => {
                                 onClick={() => handleListingStatus(l.id, 'archived')}
                                 className="p-2 rounded-xl bg-amber-500/15 text-amber-600 hover:bg-amber-500/25"
                                 title={isAr ? 'أرشفة' : 'Archiver'}
+                                aria-label={isAr ? 'أرشفة الإعلان' : "Archiver l'annonce"}
                               >
                                 <Archive className="w-3.5 h-3.5" />
                               </button>
@@ -369,6 +398,7 @@ export const DataManagementTabs = (props: DataManagementTabsProps) => {
                               onClick={() => handleDeleteListing(l)}
                               className="p-2 rounded-xl bg-red-500/10 text-red-500 hover:bg-red-500/20"
                               title={isAr ? 'حذف' : 'Supprimer'}
+                              aria-label={isAr ? 'حذف الإعلان' : "Supprimer l'annonce"}
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -410,7 +440,7 @@ export const DataManagementTabs = (props: DataManagementTabsProps) => {
                         u.whatsappNumber,
                         u.city,
                         u.role,
-                        u.isActive ? 'Actif' : 'Suspendu',
+                        u.isActive !== false ? 'Actif' : 'Suspendu',
                         u.listingsCount,
                         u.exchangesCount,
                       ]),
@@ -433,20 +463,34 @@ export const DataManagementTabs = (props: DataManagementTabsProps) => {
 
             <div className={`rounded-3xl border overflow-hidden ${cardBg}`}>
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-black/5 bg-black/[0.02] text-[11px] uppercase opacity-65">
+                <table className="w-full text-start text-xs">
+                  <thead className="border-b border-current/10 bg-current/[0.03] text-[11px] uppercase opacity-65">
                     <tr>
-                      <th className="p-4">{isAr ? 'المستخدم' : 'Membre'}</th>
-                      <th className="p-4">{isAr ? 'البريد والواتساب' : 'E-mail & WhatsApp'}</th>
-                      <th className="p-4">{isAr ? 'المدينة' : 'Ville'}</th>
-                      <th className="p-4">{isAr ? 'الدور والحالة' : 'Rôle & Statut'}</th>
-                      <th className="p-4">{isAr ? 'النشاط' : 'Activité'}</th>
-                      <th className="p-4 text-right">{isAr ? 'إجراءات' : 'Actions'}</th>
+                      <th className="p-4 text-start">{isAr ? 'المستخدم' : 'Membre'}</th>
+                      <th className="p-4 text-start">{isAr ? 'البريد والواتساب' : 'E-mail & WhatsApp'}</th>
+                      <th className="p-4 text-start">{isAr ? 'المدينة' : 'Ville'}</th>
+                      <th className="p-4 text-start">{isAr ? 'الدور والحالة' : 'Rôle & Statut'}</th>
+                      <th className="p-4 text-start">{isAr ? 'النشاط' : 'Activité'}</th>
+                      <th className="p-4 text-end">{isAr ? 'إجراءات' : 'Actions'}</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-black/5">
-                    {filteredUsers.map((u) => (
-                      <tr key={u.id} className="hover:bg-black/[0.02]">
+                  <tbody className="divide-y divide-current/10">
+                    {loading && filteredUsers.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="p-8 text-center opacity-60 animate-pulse">
+                          {isAr ? 'جارٍ تحميل المستخدمين...' : 'Chargement des membres…'}
+                        </td>
+                      </tr>
+                    ) : filteredUsers.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="p-10 text-center opacity-60">
+                          {isAr
+                            ? 'لا يوجد مستخدمون مطابقون لبحثك.'
+                            : 'Aucun membre ne correspond à votre recherche.'}
+                        </td>
+                      </tr>
+                    ) : filteredUsers.map((u) => (
+                      <tr key={u.id} className="hover:bg-current/[0.03]">
                         <td className="p-4">
                           <div className="flex items-center gap-3">
                             <div
@@ -489,7 +533,7 @@ export const DataManagementTabs = (props: DataManagementTabsProps) => {
                                 Admin
                               </span>
                             ) : (
-                              <span className="px-2 py-0.5 rounded-full bg-black/5 font-semibold text-[11px]">
+                              <span className="px-2 py-0.5 rounded-full bg-current/[0.06] font-semibold text-[11px]">
                                 {isAr ? 'عضو' : 'Membre'}
                               </span>
                             )}
@@ -516,8 +560,9 @@ export const DataManagementTabs = (props: DataManagementTabsProps) => {
                           <div className="flex items-center justify-end gap-1.5">
                             <button
                               onClick={() => openEditUserModal(u)}
-                              className="p-2 rounded-xl bg-black/5 hover:bg-black/10"
+                              className="p-2 rounded-xl bg-current/[0.06] hover:bg-current/[0.12]"
                               title={isAr ? 'تعديل' : 'Modifier'}
+                              aria-label={isAr ? 'تعديل المستخدم' : "Modifier l'utilisateur"}
                             >
                               <Edit3 className="w-3.5 h-3.5" />
                             </button>
@@ -533,6 +578,11 @@ export const DataManagementTabs = (props: DataManagementTabsProps) => {
                                   ? isAr ? 'تعليق الحساب' : 'Suspendre'
                                   : isAr ? 'إعادة تفعيل' : 'Réactiver'
                               }
+                              aria-label={
+                                u.isActive !== false
+                                  ? isAr ? 'تعليق الحساب' : 'Suspendre le compte'
+                                  : isAr ? 'إعادة تفعيل' : 'Réactiver le compte'
+                              }
                             >
                               {u.isActive !== false ? (
                                 <Ban className="w-3.5 h-3.5" />
@@ -544,6 +594,7 @@ export const DataManagementTabs = (props: DataManagementTabsProps) => {
                               onClick={() => handleDeleteUser(u)}
                               className="p-2 rounded-xl bg-red-500/10 text-red-500 hover:bg-red-500/20"
                               title={isAr ? 'حذف المستخدم' : 'Supprimer'}
+                              aria-label={isAr ? 'حذف المستخدم' : "Supprimer l'utilisateur"}
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
