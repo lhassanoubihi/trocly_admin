@@ -124,9 +124,9 @@ export default function App() {
 
   // Login state
   const [loginMode, setLoginMode] = useState<'admin' | 'otp'>('admin');
-  const [email, setEmail] = useState('admin@trocly.ma');
-  const [password, setPassword] = useState('TroclyAdmin2026!');
-  const [phone, setPhone] = useState('0675629431');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [phone, setPhone] = useState('');
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
@@ -685,6 +685,8 @@ export default function App() {
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
+                  placeholder="admin@trocly.ma"
+                  autoComplete="username"
                   required
                   className={`w-full px-4 py-2.5 rounded-xl text-sm border outline-none focus:border-[#EB764E] ${
                     dark ? 'bg-black/30 border-white/10' : 'bg-[#FAF5F0] border-black/10'
@@ -699,6 +701,8 @@ export default function App() {
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  autoComplete="current-password"
                   required
                   className={`w-full px-4 py-2.5 rounded-xl text-sm border outline-none focus:border-[#EB764E] ${
                     dark ? 'bg-black/30 border-white/10' : 'bg-[#FAF5F0] border-black/10'
@@ -733,6 +737,7 @@ export default function App() {
                 <input
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
+                  placeholder="06XXXXXXXX"
                   required
                   className={`w-full px-4 py-2.5 rounded-xl text-sm border outline-none ${
                     dark ? 'bg-black/30 border-white/10' : 'bg-[#FAF5F0] border-black/10'
