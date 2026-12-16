@@ -79,7 +79,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
           <p className="text-sm opacity-70 mt-1">
             {isAr
               ? 'لوحة التحكم ومراجعة الإعلانات وإدارة الأعضاء'
-              : 'Back-office, validation avant publication & gestion membres'}
+              : 'Back-office, signalements & gestion membres'}
           </p>
         </div>
         <div className="flex gap-1.5">
@@ -145,32 +145,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
         </div>
       )}
 
-      <div className="flex rounded-xl p-1 bg-current/[0.06] mb-5">
-        <button
-          type="button"
-          onClick={() => setLoginMode('admin')}
-          className={`flex-1 py-2 text-xs font-bold rounded-lg transition ${
-            loginMode === 'admin'
-              ? 'bg-white text-[#181512] shadow-sm'
-              : 'opacity-70'
-          }`}
-        >
-          {isAr ? 'بريد المدير' : 'Compte Admin'}
-        </button>
-        <button
-          type="button"
-          onClick={() => setLoginMode('otp')}
-          className={`flex-1 py-2 text-xs font-bold rounded-lg transition ${
-            loginMode === 'otp'
-              ? 'bg-white text-[#181512] shadow-sm'
-              : 'opacity-70'
-          }`}
-        >
-          WhatsApp OTP
-        </button>
-      </div>
-
-      {loginMode === 'admin' ? (
+      {true ? (
         <form onSubmit={onAdminLogin} className="space-y-4">
           <div>
             <label className="text-xs font-semibold opacity-75 block mb-1">
