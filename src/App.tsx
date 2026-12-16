@@ -768,13 +768,6 @@ export default function App() {
   // ==================== AUTHENTICATED DASHBOARD ====================
   const navItems: Array<{ key: TabKey; label: string; icon: any; badge?: number; urgent?: boolean }> = [
     { key: 'overview', label: isAr ? 'نظرة عامة' : "Vue d'ensemble", icon: LayoutDashboard },
-    {
-      key: 'pending',
-      label: isAr ? 'مراجعة الإعلانات' : 'Validation Pubs',
-      icon: ClipboardCheck,
-      badge: pendingListings.length,
-      urgent: pendingListings.length > 0,
-    },
     { key: 'listings', label: isAr ? 'كل الإعلانات' : 'Annonces', icon: Package, badge: listings.length },
     { key: 'users', label: isAr ? 'المستخدمون' : 'Membres', icon: Users, badge: users.length },
     {
