@@ -1004,29 +1004,29 @@ export default function App() {
           </div>
         )}
 
-        {/* Pending Listings Alert Banner */}
-        {pendingListings.length > 0 && activeTab !== 'pending' && (
+        {/* Pending Reports Alert Banner (AI handles pre-publish moderation) */}
+        {reports.filter((r) => r.status === 'pending').length > 0 && activeTab !== 'reports' && (
           <div className="mb-6 p-4 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <ClipboardCheck className="w-5 h-5 text-amber-600 shrink-0" />
+              <ShieldAlert className="w-5 h-5 text-amber-600 shrink-0" />
               <div>
                 <p className="text-sm font-bold text-amber-700 dark:text-amber-400">
                   {isAr
-                    ? `${pendingListings.length} إعلان(ات) تنتظر مراجعتك قبل النشر`
-                    : `${pendingListings.length} annonce(s) en attente de validation avant publication`}
+                    ? `${reports.filter((r) => r.status === 'pending').length} بلاغ(ات) تنتظر المراجعة`
+                    : `${reports.filter((r) => r.status === 'pending').length} signalement(s) en attente de traitement`}
                 </p>
                 <p className="text-xs opacity-75">
                   {isAr
-                    ? 'افحص الصور والتفاصيل ووافق أو ارفض بنقرة واحدة.'
-                    : 'Examinez les photos et détails avant de les rendre visibles sur le fil public.'}
+                    ? 'الذكاء الاصطناعي يراجع الإعلانات تلقائياً؛ راجع البلاغات الواردة من الأعضاء.'
+                    : 'La modération IA filtre les annonces automatiquement ; examinez les signalements reçus.'}
                 </p>
               </div>
             </div>
             <button
-              onClick={() => setActiveTab('pending')}
+              onClick={() => setActiveTab('reports')}
               className="px-4 py-2 rounded-xl bg-amber-500 text-[#181512] font-bold text-xs hover:bg-amber-400 transition"
             >
-              {isAr ? 'مراجعة الآن' : 'Examiner maintenant'}
+              {isAr ? 'مراجعة البلاغات' : 'Examiner les signalements'}
             </button>
           </div>
         )}
